@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+data/
+artifacts/
+predictions/*.csv
+.env
+kaggle.json
+*.log
+.pytest_tmp/
+test_output.txt
+fraud-review.sqlite3*

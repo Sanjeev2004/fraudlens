@@ -1,0 +1,123 @@
+﻿<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FraudLens | Payment operations</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f2;color:#172d29;font:14px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;border:1px solid #d9e1dc;border-radius:8px;padding:10px 13px;background:white;color:inherit;max-width:100%}
+button{cursor:pointer;font-weight:600}button:hover{border-color:#398167}button:disabled{opacity:.5}button.primary{background:#144b40;color:white}
+header,.row,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{background:#103b34;color:white;padding:18px 5%}header b{letter-spacing:-1px;font-size:22px}header span{color:#c7e2d9;font-size:12px}
+header button{background:transparent;border-color:#75978e;padding:6px 12px}
+.logo{vertical-align:middle;margin-right:10px}main{max-width:1420px;margin:30px auto;padding:0 4%}
+h1{font-size:30px;letter-spacing:-1px;margin:0}h2{font-size:17px;margin:0 0 15px}p,small,.muted{color:#59716a;line-height:1.55}small{font-size:12px}
+section,aside,dialog{background:white;border:1px solid #dce4df;border-radius:14px;padding:21px;min-width:0}
+#login{max-width:465px;margin:10vh auto;padding:34px}#login input,#login button{width:100%;margin-top:12px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:21px 0}
+.stats strong{display:block;font-size:29px;letter-spacing:-1px;margin-top:9px}
+.stats section:nth-child(3){background:#e1efc6;border-color:#d1e6a7}
+nav{justify-content:start;border-bottom:1px solid #e4eae6;gap:20px;margin-bottom:15px}
+nav button{padding:12px 1px;border:0;border-bottom:3px solid transparent;border-radius:0;color:#697b74}
+nav button.active{color:#135742;border-color:#19755c}
+.scroll{overflow:auto;max-height:520px;margin:12px -10px 0}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font-size:13px}
+td,th{padding:14px 10px;border-bottom:1px solid #edf1ed}th{position:sticky;top:0;background:#f6f8f6;color:#62756d;font-size:12px}
+tbody tr:hover{background:#f5f9f4}td button{color:#116650;padding:0;border:0;background:none;text-decoration:underline}
+.tag{font-size:11px;font-weight:600;display:inline-block;padding:5px 8px;border-radius:6px;background:#edf1f0}
+.POSTED,.LEGITIMATE{background:#ddf4ea;color:#196443}.REVIEW,.VERIFY{background:#fff1d6;color:#895011}.DECLINE,.FRAUD,.INSUFFICIENT_FUNDS{background:#ffe8e3;color:#a53725}
+.line{margin:12px 0}.rail{background:#edf1ed;height:6px;border-radius:5px;overflow:hidden}.rail i{background:#318b71;display:block;height:100%}
+aside+aside{margin-top:16px}aside p{font-size:12px;margin-bottom:0}dialog{color:inherit;width:min(480px,95%);padding:25px;overflow-wrap:anywhere}
+dialog::backdrop{background:#0d2d2777}dialog label{display:block;margin:14px 0}dialog input,dialog select{display:block;width:100%;margin-top:5px}
+.error{color:#ac3328}#empty{text-align:center;padding:40px 0}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.stats{gap:8px}.stats strong{font-size:20px}section,aside{padding:14px}h1{font-size:25px}main{margin-top:18px}nav{gap:12px}header{padding:14px}#search{width:100%}}
+.grid>div,.stats>section{min-width:0}
+.stats strong{overflow-wrap:anywhere}
+@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><b><svg class="logo" width="32" height="34" viewBox="0 0 32 34" fill="none"><path d="M16 2L30 7V16Q29 26 16 32Q3 26 2 16V7Z" stroke="#c9f388" stroke-width="2.4"/><path d="M7 17H12L15 11L18 22L21 16H26" stroke="#c9f388" stroke-width="2"/></svg>FraudLens</b><div class="row"><span>BankSim · Local simulation</span><button id="logout" hidden>Lock</button></div></header>
+<main>
+<section id="login"><h1>Analyst workspace</h1><p>Enter the temporary demo key from the payment lab terminal to view this session.</p>
+<form id="access"><label>Demo key<input type="password" autocomplete="off" required id="key"></label><button class="primary">Open dashboard</button></form></section>
+<p id="error" class="error" role="alert"></p>
+<div id="board" hidden>
+<div class="row"><div><h1>Payment operations</h1><p id="sync"></p></div><div class="row"><button id="refresh">Refresh</button><button id="add" class="primary">+ Simulate payment</button></div></div>
+<div class="stats" id="stats"></div>
+<div class="grid"><div><section>
+<nav><button class="active" data-mode="all">Transactions</button><button data-mode="open">Review queue</button><button data-mode="closed">Resolved</button></nav>
+<div class="row"><input type="search" id="search" aria-label="Search payments" placeholder="ID, wallet or category"><select id="filter" aria-label="Filter status"><option value="">All statuses</option><option>POSTED</option><option>REVIEW</option><option>VERIFY</option><option>DECLINE</option><option>PENDING</option><option>INSUFFICIENT_FUNDS</option></select></div>
+<div class="scroll"><table><thead><tr><th>Payment</th><th>Route</th><th>Amount</th><th>Risk score</th><th>Status</th><th>Outcome</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty"></p>
+<small id="count"></small></section>
+<section style="margin-top:16px"><h2>Risk score distribution</h2><small>Scored attempts in this session, grouped by model score</small><div id="chart"></div></section></div>
+<div><aside><h2>Wallet balances</h2><div id="wallets"></div></aside>
+<aside><h2>System health</h2><div id="health"></div></aside>
+<aside><h2>LightGBM performance</h2><small>Historical BankSim test set</small><div id="metrics"></div></aside></div></div></div>
+</main>
+<dialog id="detail"><div class="row"><b>Payment details</b><button onclick="this.closest('dialog').close()">Close</button></div><div id="info"></div>
+<form id="resolve"><label>Analyst finding<select id="finding" required><option value="">Choose outcome</option><option>FRAUD</option><option>LEGITIMATE</option><option>INCONCLUSIVE</option></select></label><p>Closing a review does not release funds or change the payment status.</p><button class="primary">Close review</button></form><p class="error" id="caseError"></p></dialog>
+<dialog id="new"><div class="row"><b>Simulate payment</b><button onclick="this.closest('dialog').close()">Close</button></div>
+<form id="submit"><label>Customer<select id="customer"><option>C1</option><option>C2</option></select></label>
+<label>Merchant<select id="merchant"><option>M1</option><option>M2</option><option>M3</option><option>M4</option></select></label>
+<label>Category<select id="category"></select></label><label>Amount (INR)<input id="amount" required type="number" min="0.01" max="1000000" step="0.01" value="4.55"></label>
+<button class="primary">Submit simulation</button></form><p class="error" id="sendError"></p></dialog>
+<script>
+const $=id=>document.getElementById(id), money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100),pct=n=>(100*n).toFixed(2)+'%';
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const line=(a,b)=>'<div class="line"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>';
+let token='',data,mode='all',selected,busy=false,pending=null;
+async function api(url,options={}){
+ const res=await fetch(url,{...options,cache:'no-store',headers:{'X-Demo-Key':token,...options.headers}});
+ if(!res.ok)throw Error(res.status===401?'Invalid or expired demo key.':(await res.json()).detail||'Request failed');
+ return res.json()
+}
+function render(){
+ const all=data.payments, posted=all.filter(r=>r.status==='POSTED'),open=all.filter(r=>r.status==='REVIEW'&&!r.outcome);
+ $('stats').innerHTML=[['Payments',all.length],['Posted amount',money(posted.reduce((s,r)=>s+r.payload.amount_minor,0))],['Open reviews',open.length],['Declined',all.filter(r=>r.status==='DECLINE').length]].map(([k,v])=>'<section><small>'+k+'</small><strong>'+v+'</strong></section>').join('');
+ $('wallets').innerHTML=data.wallets.map(w=>line((w.reference.startsWith('C')?'Customer ':'Merchant ')+w.reference,money(w.balance_minor))).join('');
+ $('health').innerHTML=line('API & database','Connected')+line('Worker',data.worker?'Running':'Stopped')+line('Balance mismatches',data.discrepancies)+line('Pending',all.filter(r=>r.status==='PENDING').length)+line('Policy',data.policy);
+ const m=data.metrics;
+ $('metrics').innerHTML=m?line('Precision',pct(m.precision))+line('Recall',pct(m.recall))+line('Average precision',pct(m.ap))+line('Test rows',m.rows.toLocaleString()):'Unavailable';
+ const scored=all.filter(r=>r.decision);
+ $('chart').innerHTML=['0 – <25%','25 – <50%','50 – <75%','75 – 100%'].map((label,i)=>{
+ const n=scored.filter(r=>Math.min(3,Math.floor(r.decision.score*4))===i).length;
+ return line(label,n)+'<div class="rail"><i style="width:'+100*n/Math.max(1,scored.length)+'%"></i></div>'}).join('');
+ $('sync').textContent='Updated '+new Date().toLocaleTimeString()+' · Refreshes every 4 seconds';
+ table();if($('detail').open)details(selected)
+}
+function table(){
+ const q=$('search').value.toLowerCase(),f=$('filter').value;
+ const items=data.payments.filter(r=>(mode==='all'||(mode==='open'?r.status==='REVIEW'&&!r.outcome:r.outcome))&&(!f||r.status===f)&&[r.id,r.payload.customer,r.payload.merchant,r.payload.category].join(' ').toLowerCase().includes(q));
+ if(mode==='open')items.sort((a,b)=>b.decision.score-a.decision.score);
+ $('rows').innerHTML=items.map(r=>'<tr><td><button data-id="'+esc(r.id)+'">'+esc(r.id.slice(0,8))+'</button><br><small>'+new Date(r.created_at).toLocaleTimeString()+'</small></td><td>'+esc(r.payload.customer+' → '+r.payload.merchant)+'</td><td>'+money(r.payload.amount_minor)+'</td><td>'+(r.decision?pct(r.decision.score):'—')+'</td><td><span class="tag '+esc(r.status)+'">'+esc(r.status.replaceAll('_',' '))+'</span></td><td>'+esc(r.outcome||'—')+'</td></tr>').join('');
+ $('empty').hidden=items.length>0;$('empty').textContent=data.payments.length?'No matching payments.':'Simulate a payment to start this session.';
+ $('count').textContent=items.length+' of '+data.payments.length+' payments'
+}
+async function refresh(){
+ if(busy||!token)return;busy=true;
+ try{data=await api('/analyst');$('error').textContent='';$('login').hidden=true;$('board').hidden=false;$('logout').hidden=false;render()}
+ catch(e){$('error').textContent=e.message;$('sync').textContent='Refresh failed · Last snapshot shown'}
+ finally{busy=false}
+}
+$('access').onsubmit=e=>{e.preventDefault();token=$('key').value.trim();$('key').value='';refresh()};
+$('logout').onclick=()=>location.reload();$('refresh').onclick=refresh;
+setInterval(()=>{if(!$('board').hidden)refresh()},4000);
+$('search').oninput=table;$('filter').onchange=table;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelector('.active').classList.remove('active');b.classList.add('active');mode=b.dataset.mode;$('filter').value='';$('search').value='';table()});
+function details(id){
+ const r=data.payments.find(r=>r.id===id);if(!r)return;
+ const d=r.decision;
+ $('info').innerHTML='<p>'+esc(id)+'</p>'+line('Status',r.status)+line('Customer → merchant',r.payload.customer+' → '+r.payload.merchant)+line('Category',r.payload.category)+line('Amount',money(r.payload.amount_minor))+line('Step',r.payload.step)+line('Ledger transfer',r.transfer_id??'—')+(d?line('Risk score',pct(d.score))+line('Model threshold',pct(d.threshold))+line('Policy action',d.action)+line('Reasons',d.reasons)+line('Policy',d.policy):'')+(r.outcome?line('Outcome',r.outcome)+line('Closed',new Date(r.resolved_at).toLocaleString()):'');
+ $('resolve').hidden=r.status!=='REVIEW'||!!r.outcome
+}
+$('rows').onclick=e=>{if(!e.target.dataset.id)return;selected=e.target.dataset.id;$('caseError').textContent='';$('finding').value='';details(selected);$('detail').showModal()};
+$('resolve').onsubmit=async e=>{e.preventDefault();try{await api('/analyst/reviews/'+selected,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outcome:$('finding').value})});$('detail').close();await refresh()}catch(err){$('caseError').textContent=err.message}};
+$('add').onclick=()=>{$('category').replaceChildren(...data.categories.map(c=>new Option(c.slice(3).replaceAll('_',' '),c)));$('category').value='es_transportation';$('sendError').textContent='';$('new').showModal()};
+$('submit').onsubmit=async e=>{
+ e.preventDefault();const btn=$('submit').querySelector('button');btn.disabled=true;
+ const fields={customer:$('customer').value,merchant:$('merchant').value,category:$('category').value,amount_minor:Math.round(Number($('amount').value)*100)};
+ const signature=JSON.stringify(fields);
+ if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID(),body:{...fields,step:(data.payments[0]?.payload.step??0)+1}};
+ try{await api('/payments',{method:'POST',headers:{'Idempotency-Key':pending.id,'Content-Type':'application/json'},body:JSON.stringify(pending.body)});pending=null;$('new').close();await refresh()}
+ catch(err){$('sendError').textContent=err.message;if(err.message==='Earlier simulation step'){pending=null;await refresh()}}
+ finally{btn.disabled=false}
+};
+</script></body></html>

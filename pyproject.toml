@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "credit-card-fraud-detection"
+version = "0.1.0"
+description = "FraudLens: reproducible multi-model credit-card fraud detection with FastAPI scoring and an interactive dashboard"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sanjeev Kumar" }]
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=1.26,<3", "pandas>=2.2,<3", "scikit-learn>=1.6,<2",
+  "xgboost>=2.1,<4", "lightgbm>=4.5,<5", "joblib>=1.4,<2",
+  "matplotlib>=3.9,<4", "fastapi>=0.115,<1", "uvicorn>=0.32,<1",
+  "httpx>=0.27,<1", "kagglehub>=0.3,<1"
+]
+
+[project.optional-dependencies]
+streaming = ["confluent-kafka>=2.6,<3", "jdk4py>=21,<22", "redis>=5,<8"]
+online = ["redis>=5,<8"]
+ledger = ["psycopg[binary]>=3.2,<4"]
+ledger-test = ["pgserver==0.1.4", "psycopg[binary]>=3.2,<4", "pytest>=8,<10"]
+optimization = ["optuna>=4,<5"]
+benchmark = ["catboost>=1.2.8,<2", "duckdb>=1.5,<2", "ipykernel>=6", "nbformat>=5.10,<6"]
+preprocessing = ["duckdb>=1.5,<2", "ipykernel>=6", "nbformat>=5.10,<6"]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1", "ipython>=8,<10", "nbformat>=5.10,<6"]
+
+[project.scripts]
+fraud-detection = "fraud_detection.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fraud_detection = ["dashboard.html", "analyst.html", "migrations/*.sql", "*.lua"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

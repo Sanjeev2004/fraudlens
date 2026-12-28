@@ -1,0 +1,32 @@
+{
+  "version": "simulation-v2",
+  "policies": {
+    "paysim": {
+      "rules": [
+        {"code": "AMOUNT_LIMIT", "shadow": true, "action": "VERIFY", "minimum": {"amount": 1000000}},
+        {"code": "DESTINATION_BURST", "action": "REVIEW", "minimum": {"dest_count_24": 20, "amount": 500000}},
+        {"code": "HIGH_SCORE_DRAIN_TRANSFER", "action": "DECLINE", "minimum": {"score": 0.995, "exact_debit": 1, "op_TRANSFER": 1}}
+      ]
+    },
+    "banksim": {
+      "rules": [
+        {"code": "LARGE_FIRST_VISIT", "action": "VERIFY", "minimum": {"amount": 300, "first_visit": 1}},
+        {"code": "SPENDING_SPIKE", "action": "REVIEW", "minimum": {"customer_count": 10, "relative_amount": 10, "amount": 250}},
+        {"code": "HIGH_SCORE_FIRST_VISIT", "action": "DECLINE", "minimum": {"score": 0.995, "first_visit": 1, "amount": 500}}
+      ]
+    },
+    "ieee_cis": {
+      "rules": [
+        {"code": "AMOUNT_LIMIT", "action": "VERIFY", "minimum": {"TransactionAmt": 1500}},
+        {"code": "LARGE_ELEVATED_SCORE", "action": "REVIEW", "minimum": {"TransactionAmt": 500, "score": 0.20}}
+      ]
+    },
+    "ibm_aml": {
+      "rules": [
+        {"shadow": true, "code": "RAPID_FAN_OUT", "action": "REVIEW", "minimum": {"fan_out": 10, "out_1h": 5}},
+        {"shadow": true, "code": "RAPID_FAN_IN", "action": "REVIEW", "minimum": {"fan_in": 10, "in_1h": 5}},
+        {"code": "RECIPROCAL_TRANSFER", "action": "REVIEW", "minimum": {"reciprocal_24h": 1}}
+      ]
+    }
+  }
+}
