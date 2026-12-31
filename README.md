@@ -6,7 +6,7 @@
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
 ![Models](https://img.shields.io/badge/Models-XGBoost%20%7C%20LightGBM%20%7C%20Logistic%20Regression-557C55)
 ![Interface](https://img.shields.io/badge/Dashboard-FraudLens-91AD68)
-[![CI](https://github.com/Sanjeev2004/Credit-Card-Fraud-Detection-System/actions/workflows/ci.yml/badge.svg)](https://github.com/Sanjeev2004/Credit-Card-Fraud-Detection-System/actions/workflows/ci.yml)
+[![CI](https://github.com/Sanjeev2004/fraudlens/actions/workflows/ci.yml/badge.svg)](https://github.com/Sanjeev2004/fraudlens/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 FraudLens is an end-to-end machine learning project that trains and compares fraud
@@ -123,8 +123,8 @@ A GPU is optional. The local launcher uses CPU training by default.
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Sanjeev2004/Credit-Card-Fraud-Detection-System.git
-cd Credit-Card-Fraud-Detection-System
+git clone https://github.com/Sanjeev2004/fraudlens.git
+cd fraudlens
 ```
 
 ### 2. Start the project
@@ -320,7 +320,7 @@ See [grid-search methodology](docs/grid-benchmark.md) for details.
 
 ## Train in Google Colab
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Sanjeev2004/Credit-Card-Fraud-Detection-System/blob/main/notebooks/train_fraud_detection.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Sanjeev2004/fraudlens/blob/main/notebooks/train_fraud_detection.ipynb)
 
 The [standalone notebook](notebooks/train_fraud_detection.ipynb) embeds the training
 source and provides a separate cell for each model.
@@ -361,6 +361,21 @@ The validation precision target is not a guarantee of test precision. These are
 single-split historical results, not evidence of future payment performance;
 only 71 fraud cases are present in the recorded test set. Scores are not calibrated
 fraud probabilities. Actual CUDA/T4 execution has not been verified in this workspace.
+
+## Multi-Dataset FinTech Platform (Notebooks `01`–`25`)
+
+Beyond the original **ULB** baseline, **FraudLens** now includes a full multi-dataset FinTech risk & payment operations suite:
+
+| Stage | Notebooks | Details |
+| --- | --- | --- |
+| **Data Audit & EDA** | `01`–`04` | PaySim, BankSim, IEEE-CIS, and IBM AML (`HI-Small_Trans.csv`) |
+| **Preprocessing & Features** | `05`–`12` | Chronological splits, silver/gold feature layers, leak-free rolling histories |
+| **Baselines & Challengers** | `13`–`20` | LightGBM / XGBoost / CatBoost / Logistic Regression with validation-only calibration |
+| **Decision Replay** | `21` | Historical policy simulation and shadow-rule comparison (`docs/decision-replay.md`) |
+| **PostgreSQL Wallet Ledger** | `22` | Atomic double-entry ledger, idempotency, reversals, reconciliation (`docs/postgres-ledger.md`) |
+| **Redis Online Features** | `23` | Lua-backed rolling velocity/counter store (`docs/redis-features.md`) |
+| **Kafka Streaming Lab** | `24` | Event streaming pipeline simulation (`docs/kafka-lab.md`) |
+| **Payment & Analyst API** | `25` | Payment operations API + analyst review UI (`docs/payment-api.md`) |
 
 ## IEEE-CIS v2 Upgrade (Chronological Split · TreeSHAP · Calibration · Risk Tiers)
 
