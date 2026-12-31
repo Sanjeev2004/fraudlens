@@ -19,9 +19,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+graph = ["duckdb>=1.5,<2", "igraph>=1.0,<2", "scipy>=1.13,<2", "threadpoolctl>=3,<4"]
+wallet = ["confluent-kafka>=2.6,<3", "redis>=5,<8", "psycopg[binary,pool]>=3.2,<4", "PyJWT>=2.10,<3", "argon2-cffi>=23", "lightgbm==4.7.0", "scikit-learn==1.9.1", "numpy==2.4.6", "pandas==2.3.3","pyotp>=2.9,<3"]
+monitoring = ["mlflow>=3.5,<4", "prometheus-client>=0.21,<1", "duckdb>=1.5,<2", "sqlalchemy<2.1", "pandas<3"]
 streaming = ["confluent-kafka>=2.6,<3", "jdk4py>=21,<22", "redis>=5,<8"]
 online = ["redis>=5,<8"]
-ledger = ["psycopg[binary]>=3.2,<4"]
+security = ["PyJWT>=2.10,<3", "argon2-cffi>=23", "pyotp>=2.9,<3"]
+ledger = ["psycopg[binary,pool]>=3.2,<4"]
 ledger-test = ["pgserver==0.1.4", "psycopg[binary]>=3.2,<4", "pytest>=8,<10"]
 optimization = ["optuna>=4,<5"]
 benchmark = ["catboost>=1.2.8,<2", "duckdb>=1.5,<2", "ipykernel>=6", "nbformat>=5.10,<6"]
@@ -35,7 +39,7 @@ fraud-detection = "fraud_detection.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fraud_detection = ["dashboard.html", "analyst.html", "migrations/*.sql", "*.lua"]
+fraud_detection = ["dashboard.html", "analyst.html", "bank.html", "compliance.html", "workspace.html", "aml_benchmark.json", "candidate.json", "migrations/*.sql", "*.lua"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

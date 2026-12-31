@@ -1,0 +1,144 @@
+{
+  "uid": "fraudlens",
+  "title": "FraudLens | Payment lab",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "title": "Payment status",
+      "id": 1,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fraudprom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_payments",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "title": "Worker health",
+      "id": 2,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fraudprom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_worker_up",
+          "legendFormat": "Worker health"
+        }
+      ]
+    },
+    {
+      "title": "Mean prediction score",
+      "id": 3,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fraudprom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_mean_score",
+          "legendFormat": "Mean prediction score"
+        }
+      ]
+    },
+    {
+      "title": "Operation drift - train vs test",
+      "id": 4,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fraudprom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_operation_tv{variant=\"challenger\"}",
+          "legendFormat": "{{dataset}} {{variant}}"
+        }
+      ]
+    },
+    {
+      "title": "Test recall",
+      "id": 5,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fraudprom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_recall",
+          "legendFormat": "{{dataset}} {{variant}}"
+        }
+      ]
+    },
+    {
+      "title": "Test average precision",
+      "id": 6,
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "fraudprom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "fraud_ap",
+          "legendFormat": "{{dataset}} {{variant}}"
+        }
+      ]
+    }
+  ]
+}

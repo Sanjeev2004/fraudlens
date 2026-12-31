@@ -14,8 +14,11 @@ RUN apt-get update \
     && mkdir /app/artifacts \
     && chown app:app /app/artifacts
 
-COPY . .
-RUN pip install .
+COPY pyproject.toml README.md LICENSE ./
+COPY src/ src/
+COPY config/ config/
+ARG INSTALL_TARGET=.
+RUN pip install "$INSTALL_TARGET" && pip check
 
 USER app
 EXPOSE 8000

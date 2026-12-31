@@ -1,0 +1,113 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FraudLens | Workspace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f4;font:15px/1.5 system-ui;color:#123b33}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{background:#103a32;color:white;padding:19px 5%}header b{font-size:21px;letter-spacing:-1px}main{width:min(1110px,92%);margin:28px auto}
+nav{justify-content:flex-start;margin:16px 0}section,article{background:white;padding:22px;border:1px solid #dce6df;border-radius:18px;min-width:0;margin-bottom:16px}
+h1,h2,p{margin:0 0 12px}h1{font-size:30px;letter-spacing:-1px}h2{font-size:18px}p,small,label{color:#526d65}
+input,button,select{font:inherit;border:1px solid #cfded7;border-radius:10px;background:white;padding:11px 14px;color:#173b33;max-width:100%}
+input{display:block;width:100%;margin:5px 0 12px}button{font-weight:600;cursor:pointer}button:hover{filter:brightness(.94)}button:disabled{opacity:.5}
+.primary,nav button[aria-pressed=true]{background:#155748;color:white}.primary{width:100%}#signin{max-width:450px;margin:8vh auto;padding:30px}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:18px}.grid>div{min-width:0}.entry{padding:13px 0;border-top:1px solid #e7ede8;overflow-wrap:anywhere}
+#totals{background:linear-gradient(115deg,#103a32,#245d50);color:#dbece2}#totals strong{display:block;font-size:25px;color:white}
+#msg{color:#9a4219;background:#fff2d8;padding:10px;border-radius:10px}#msg:empty{display:none}a{color:#12604d;font-weight:600;text-decoration:none}aside a{display:block;padding:10px 0}#identity{color:#cef097}summary{cursor:pointer}form{margin:10px 0}button+button{margin-left:5px}
+[hidden]{display:none!important}@media(max-width:750px){.grid{grid-template-columns:1fr;gap:0}main{margin:15px auto}section,article{padding:16px}#totals strong{font-size:20px}button{padding:9px}nav{gap:5px}}
+</style></head>
+<body><header><b>FraudLens &nbsp; / &nbsp; Workspace</b><div class="row"><span id="identity">LOCAL SIMULATION</span><button id="logout" hidden>Sign out</button></div></header>
+<main><p id="msg" role="status"></p>
+<section id="signin"><small>BANKING &amp; OPERATIONS</small><h1>One workspace</h1><p>Access loans, account activity and the review queues available to your role.</p>
+<form id="login"><label>Customer ID or staff role<input id="user" required placeholder="C1, admin, analyst or auditor" autocomplete="username"></label>
+<label>Lab password<input id="password" type="password" autocomplete="current-password" required></label><button class="primary">Sign in</button></form>
+<form id="verify" hidden><p id="hint"></p><label>Six-digit code<input id="code" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="one-time-code"></label><button class="primary">Verify</button></form>
+<a href="/bank">Register or set up your PIN in Banking</a></section>
+<div hidden id="home"><div class="row"><h1 id="title"></h1><button id="refresh">Refresh</button></div>
+<section class="row" id="totals"></section><nav id="tabs"></nav>
+<div class="grid"><div><article><h2 id="heading"></h2><div id="list"></div></article></div>
+<div><section id="apply"><h2>Apply for a simulated loan</h2><p>Interest-free. Enter rupees and use synthetic values. Only one pending or active loan per customer.</p>
+<form id="application"><label>Principal<input id="principal" required type="number" min="1" step="0.01"></label>
+<label>Term in months<input id="months" required type="number" min="1" max="24" value="6"></label>
+<label>Monthly income<input id="income" required type="number" min="1" step="0.01"></label>
+<label>Existing monthly obligations<input id="obligations" required type="number" min="0" value="0" step="0.01"></label>
+<label>Transaction PIN<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" required></label>
+<button class="primary">Submit application</button></form></section>
+<section><h2>Specialist tools</h2><aside><a href="/bank">Banking and UPI</a><div id="staff"><a href="/">Fraud investigations</a><a href="/compliance">AML compliance</a></div></aside><small>Specialist pages require a separate sign-in. This workspace uses temporary lab data.</small></section>
+<section><h2>How the lab grades credit</h2><p>We add the proposed monthly principal payment to declared obligations and divide by income. Above 30% is medium risk. Above 50% is high and cannot be approved.</p><small>No credit bureau or real credit decision is involved.</small></section></div></div></div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100);
+let token='',role='',challenge,customer=false,tab='Loans',loanRows=[],wallet,ops,aml,busy=false;
+const keys=new Map();
+function add(parent,tag,text,cls=''){const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el}
+async function api(path,body,pin){
+ const headers={'Content-Type':'application/json'};
+ if(token)headers.Authorization='Bearer '+token;
+ if(pin){const signature=path+JSON.stringify(body);if(!keys.has(signature))keys.set(signature,crypto.randomUUID());headers['X-Transaction-Pin']=pin;headers['Idempotency-Key']=keys.get(signature)}
+ const r=await fetch(path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+ if(token&&r.status===401)location.reload();
+ const d=r.status===204?{}:await r.json();
+ if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Check the submitted amounts and PIN');
+ if(pin)keys.delete(path+JSON.stringify(body));return d
+}
+function run(el,fn,event='click'){el.addEventListener(event,async e=>{
+ e.preventDefault();if(busy)return;busy=true;$('msg').textContent='';
+ try{await fn(e)}catch(err){$('msg').textContent=err.message;window.scrollTo(0,0)}finally{busy=false}
+})}
+function take(el){const v=el.value;el.value='';return v}
+function item(title,description){
+ const div=add($('list'),'div','','entry');add(div,'strong',title);add(div,'p',description);return div
+}
+function cents(input){const n=Math.round(Number(input.value)*100);if(!Number.isSafeInteger(n))throw Error('Invalid amount');return n}
+function show(){
+ $('heading').textContent=tab;$('list').replaceChildren();
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===tab);
+ if(tab==='Loans')for(const l of loanRows){
+ const active=l.status==='ACTIVE',pending=l.status==='PENDING';
+ const div=item(l.reference+' / '+l.status+' / '+money(l.principal),l.grade+' burden / '+l.months+' months / '+money(Math.ceil(l.principal/l.months))+' monthly estimate');
+ if(l.reason)add(div,'p',l.reason);
+ if(active)add(div,'p','Outstanding '+money(l.remaining));
+ if(pending&&role==='admin'){
+ add(div,'p','Income '+money(l.income)+' / Obligations '+money(l.obligations));
+ const f=add(div,'form',''),reason=add(f,'input','');reason.required=true;reason.minLength=5;reason.placeholder='Review reason';reason.setAttribute('aria-label','Reason');
+ if(l.grade!=='HIGH')add(f,'button','Approve').value='APPROVE';add(f,'button','Reject').value='REJECT';
+ run(f,async e=>{if(!e.submitter)return;await api('/loans/'+l.id+'/review',{action:e.submitter.value,reason:reason.value});await load()},'submit')
+ }
+ if(active&&customer){
+ const f=add(div,'form',''),amt=add(f,'input',''),pin=add(f,'input','');amt.type='number';amt.min='0.01';amt.step='0.01';amt.max=l.remaining/100;amt.placeholder='Repayment in INR';amt.required=true;pin.type='password';pin.placeholder='Transaction PIN';pin.required=true;pin.pattern='[0-9]{6}';pin.autocomplete='off';add(f,'button','Repay');
+ run(f,async()=>{await api('/customers/'+role+'/loans/'+l.id+'/repay',{amount_minor:cents(amt)},take(pin));await load()},'submit')
+ }}
+ if(tab==='Activity')for(const e of wallet.entries)item(e.counterparty+' / '+money(e.delta_minor),new Date(e.created_at).toLocaleString());
+ if(tab==='UPI')for(const e of wallet.upi)item(e.payer+' to '+e.payee,e.status+' / '+money(e.amount_minor));
+ if(tab==='Payments')for(const p of ops.payments)item(p.payload.customer+' to '+p.payload.merchant+' / '+money(p.payload.amount_minor),p.status+' / '+(p.decision?.reasons||'Awaiting decision'));
+ if(tab==='Compliance')for(const c of aml.cases)item(c.reference+' / '+c.rule,c.status+' / '+new Date(c.opened_at).toLocaleString());
+ if(tab==='Customers')for(const c of aml.customers)item(c.reference+' / '+c.kyc,c.priority+' priority / '+c.pending+' cases open');
+ if(!$('list').children.length)add($('list'),'p','No records in this session.')
+}
+async function load(){
+ const prefix='/customers/'+role;
+ if(customer)[loanRows,wallet]=await Promise.all([api(prefix+'/loans'),api(prefix+'/statement')]);
+ else [loanRows,ops,aml]=await Promise.all([api('/loans'),api('/analyst'),api('/aml')]);
+ const stats=customer?{'Wallet balance':money(wallet.balance_minor),'KYC':wallet.kyc,'Loan outstanding':money(loanRows.find(l=>l.status==='ACTIVE')?.remaining||0)}:
+ {'Pending loans':loanRows.filter(l=>l.status==='PENDING').length,'Open reviews':ops.payments.filter(p=>p.status==='REVIEW'&&!p.outcome).length,'Open AML cases':aml.cases.filter(c=>c.status==='OPEN').length,'Worker':ops.worker?'Running':'Unavailable'};
+ $('totals').replaceChildren();for(const [k,v] of Object.entries(stats))add(add($('totals'),'div',k),'strong',v);
+ $('apply').hidden=!customer||loanRows.some(l=>['PENDING','ACTIVE'].includes(l.status));
+ $('staff').hidden=customer;$('tabs').replaceChildren();
+ for(const name of customer?['Loans','Activity','UPI']:['Loans','Payments','Compliance','Customers']){
+ const btn=add($('tabs'),'button',name);btn.onclick=()=>{tab=name;show()}}
+ show()
+}
+async function enter(d){
+ token=d.access_token;role=d.role;customer=role.startsWith('C');
+ await load();$('title').textContent=customer?'My accounts':'Operations overview';$('identity').textContent=role;
+ $('signin').hidden=true;$('home').hidden=$('logout').hidden=false;setTimeout(()=>location.reload(),d.expires_in*1000)
+}
+run($('login'),async()=>{
+ const d=await api('/auth/login',{username:$('user').value,password:take($('password'))});
+ if(!d.challenge)return enter(d);challenge=d.challenge;$('login').hidden=true;$('verify').hidden=false;
+ $('hint').textContent=d.demo_code?'Simulated code '+d.demo_code:'Use your authenticator app'
+},'submit');
+run($('verify'),async()=>enter(await api('/auth/verify',{challenge,code:take($('code'))})),'submit');
+run($('application'),async()=>{await api('/customers/'+role+'/loans',{principal:cents($('principal')),income:cents($('income')),obligations:cents($('obligations')),months:Number($('months').value)},take($('pin')));tab='Loans';await load();$('application').reset()},'submit');
+run($('refresh'),load);run($('logout'),async()=>{try{await api('/auth/logout',{})}finally{location.reload()}})
+</script></body></html>
+

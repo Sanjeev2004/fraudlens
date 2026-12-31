@@ -7,15 +7,15 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
-import joblib
 import psycopg
 import uvicorn
 from confluent_kafka import Consumer, TopicPartition
 from fastapi.testclient import TestClient
 
-from fraud_detection.decision import Config
-from fraud_detection.ledger import account, migrate, post, reconcile
-from fraud_detection.payments import OUTPUT, Worker, create_app
+from fraud_detection.ledger import reconcile
+from fraud_detection.payments import OUTPUT
+from fraud_detection.security import ROLES
+from fraud_detection.wallet import session
 from scripts.banksim_challenger import OUT, ROOT
 from scripts.local_kafka import broker
 from scripts.local_pg import cluster
@@ -23,10 +23,23 @@ from scripts.local_redis import server
 from scripts.preprocess import require
 
 
-def verify(app, worker, token, db):
+def verify(app, worker, passwords, db, collectors=None):
     with TestClient(app) as client:
+        require(client.get("/ready").status_code == 200, "Wallet not ready")
         require(client.get("/wallets/C1").status_code == 401, "Missing authentication")
-        client.headers["X-Demo-Key"] = token
+
+        def sign_in(role):
+            result = client.post(
+                "/auth/login", json={"username": role, "password": passwords[role]}
+            )
+            client.headers["Authorization"] = "Bearer " + result.json()["access_token"]
+
+        sign_in("auditor")
+        require(client.post("/payments", json={}).status_code == 403, "Auditor write")
+        require(client.get("/auth/audit").status_code == 200, "Audit access")
+        require(client.post("/auth/logout").status_code == 204, "Logout")
+        require(client.get("/analyst").status_code == 401, "Token reuse")
+        sign_in("admin")
 
         def submit(key, body):
             return client.post("/payments", headers={"Idempotency-Key": key}, json=body)
@@ -107,11 +120,12 @@ def verify(app, worker, token, db):
             for ref in ["C1", "C2", "M1", "M2", "M3", "M4"]
         }
         require(sum(balances.values()) == 200000, "Wallet total changed")
-        require(client.get("/", headers={"X-Demo-Key": ""}).status_code == 200, "Missing UI")
+        require(client.get("/", headers={"Authorization": ""}).status_code == 200, "Missing UI")
         require(
-            client.get("/analyst", headers={"X-Demo-Key": ""}).status_code == 401,
+            client.get("/analyst", headers={"Authorization": ""}).status_code == 401,
             "Exposed payments",
         )
+        sign_in("analyst")
         snapshot = client.get("/analyst").json()
         require(len(snapshot["payments"]) == 5 and snapshot["worker"], "Missing payment history")
         review = next(row for row in results if row["status"] == "REVIEW")
@@ -131,6 +145,12 @@ def verify(app, worker, token, db):
             "Posted payment accepted for review",
         )
         final = client.get("/analyst").json()
+        if collectors is not None:
+            from prometheus_client import generate_latest
+
+            folder = ROOT / "artifacts/payments"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "metrics.prom").write_bytes(generate_latest(collectors))
         require(
             final["wallets"] == snapshot["wallets"] and final["discrepancies"] == 0,
             "Review moved funds",
@@ -145,27 +165,37 @@ def verify(app, worker, token, db):
         }
 
 
-def run(serve=False):
-    bundle = joblib.load(OUT / "challenger.joblib")
-    cfg = Config.model_validate_json((ROOT / "config/decision_policy.json").read_bytes())
-    token = secrets.token_urlsafe(24)
-    with cluster() as dsn, psycopg.connect(dsn, autocommit=True) as db:
-        migrate(db)
-        source = account(db, "clearing", kind="clearing")
-        customer = account(db, "C1")
-        for ref in ["C2", "M1", "M2", "M3", "M4"]:
-            account(db, ref)
-        post(db, uuid4(), source, customer, 200000)
+def run(serve=False, monitor=False):
+    passwords = {role: secrets.token_urlsafe(20) for role in ROLES}
+    with (
+        cluster() as dsn,
+        psycopg.connect(dsn, autocommit=True) as db,
+        broker() as host,
+        server() as redis,
+    ):
+        app, worker = session(
+            dsn, host, redis, OUT, ROOT / "config/decision_policy.json", passwords
+        )
         print("Synthetic wallets ready", flush=True)
-        with broker() as host, server() as redis:
-            worker = Worker(dsn, host, redis, bundle, cfg)
-            metrics = json.loads((OUT / "results.json").read_text())["test"]
-            app = create_app(worker, token, metrics)
-            if serve:
-                print("Temporary X-Demo-Key", token, flush=True)
+        if monitor:
+            from prometheus_client import start_http_server
+
+            from scripts.payment_metrics import registry
+
+            collectors = registry(worker)
+        if serve:
+            print("Temporary local passwords", passwords, flush=True)
+            if monitor:
+                http, thread = start_http_server(9108, addr="127.0.0.1", registry=collectors)
+            try:
                 uvicorn.run(app, host="127.0.0.1", port=8010)
-                return
-            report = verify(app, worker, token, db)
+            finally:
+                if monitor:
+                    http.shutdown()
+                    http.server_close()
+                    thread.join()
+            return
+        report = verify(app, worker, passwords, db, collectors if monitor else None)
     folder = ROOT / "artifacts/payments"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "summary.json").write_text(json.dumps(report, indent=2))
@@ -173,4 +203,4 @@ def run(serve=False):
 
 
 if __name__ == "__main__":
-    run("--serve" in sys.argv)
+    run("--serve" in sys.argv, "--metrics" in sys.argv)

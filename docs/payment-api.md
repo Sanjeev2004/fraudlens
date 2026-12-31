@@ -7,20 +7,36 @@ The BankSim challenger, simulation policy, Kafka distribution and Redis executab
 must exist locally. See kafka-lab.md and redis-features.md for the runtime paths.
 
 ~~~powershell
-uv pip install --python .venv/Scripts/python.exe -e ".[ledger-test,streaming,benchmark,optimization]"
+uv pip install --python .venv/Scripts/python.exe -e ".[ledger-test,streaming,benchmark,optimization,security]"
 .venv/Scripts/python.exe -m scripts.payment_lab
 .venv/Scripts/python.exe -m scripts.payment_lab --serve
 ~~~
 
 The first run verifies five payments through FastAPI TestClient and writes
 artifacts/payments/summary.json. The second command opens the interactive API
-at http://127.0.0.1:8010/ and prints a fresh X-Demo-Key in that terminal.
-Paste the key into the dashboard or use http://127.0.0.1:8010/docs for API access.
-Use the key for each request. Stop with Ctrl+C. Wallets and events reset on exit.
+at http://127.0.0.1:8010/ and prints one temporary password per lab account.
+Select the account and use its password in the dashboard. Stop with Ctrl+C.
+Wallets, passwords, sessions and audit records reset on exit.
+
+| Account | View payments | Simulate payments | Close reviews | Security log |
+| --- | --- | --- | --- | --- |
+| admin | Yes | Yes | Yes | Yes |
+| analyst | Yes | No | Yes | No |
+| auditor | Yes | No | No | Yes |
+
+For API access use POST /auth/login with username and password. Send the
+returned access_token as an Authorization Bearer token. Sessions last 15
+minutes. POST /auth/logout revokes the current token. GET /auth/audit
+returns the last 2,000 writes, errors and audit reads. The in-memory log
+uses account names and route templates. It excludes passwords and tokens.
+The lab allows eight sign-in attempts per IP and 120 authenticated requests
+per account in a sliding minute. Validation failures before login processing
+do not count. All three accounts share a terminal operator. This local demo
+does not isolate different human users or provide durable audit retention.
 
 | Request | Use |
 | --- | --- |
-| POST /payments | Send the demo key and a UUID Idempotency-Key. HTTP 202 returns the current state. |
+| POST /payments | Send the bearer token and a UUID Idempotency-Key. HTTP 202 returns the current state. |
 | GET /payments/{payment_id} | Poll using the same UUID for the result and transfer ID. |
 | GET /wallets/{reference} | Inspect currency and balance_minor. |
 | GET /analyst | Read the current session, balances, worker status, reconciliation and historical model metrics. |
@@ -32,7 +48,7 @@ ID to inspect the score and policy reasons. Closing a review never posts a
 transfer. The original status stays REVIEW and the case moves to Resolved.
 The dashboard polls every four seconds and loads the complete session.
 Health indicators cover the worker thread, data access and ledger drift.
-They do not probe individual broker connections. Lock reloads the page.
+They do not probe individual broker connections. Sign out revokes the current token.
 
 C1 starts with 200000 paise. C2 and M1 through M4 start at zero.
 The lab maps each BankSim unit to one simulated INR without exchange-rate conversion.
@@ -58,5 +74,4 @@ The PostgreSQL row lock and unique transfer UUID guard against double posting.
 Kafka delivery is at least once. Deduplicate output by payment ID. No distributed
 transaction covers Redis, PostgreSQL and Kafka. A worker error stops processing
 and subsequent submissions return 503. Redis state expires after one hour.
-Restart the lab for a fresh session. No durable recovery, separate user roles
-or external settlement is provided.
+Restart the lab for a fresh session. No durable recovery or external settlement is provided.

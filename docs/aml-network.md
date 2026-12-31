@@ -1,41 +1,28 @@
 # IBM AML network experiment
 
-Use the local project environment with the benchmark and optimization extras.
-Run notebook 19, then run the following from the repository root to check the
-saved model and get threshold and review metrics.
+Use Python 3.11 with the graph extra and the existing silver IBM HI-Small Parquet file. Run these commands in order from the project root using the same DuckDB version throughout. Internal vertex keys use DuckDB hashes of bank and account pairs.
 
-~~~powershell
-.venv/Scripts/python.exe -m scripts.verify_aml
-~~~
+```powershell
+python -m scripts.aml_network
+python -m scripts.aml_gnn
+python -m scripts.aml_explorer
+python -m pytest tests/test_aml_network.py -q
+```
 
-The notebook reuses artifacts/ibm_aml_challenger/graph.parquet. After changing
-silver inputs or window logic, call scripts.aml_graph.build() before rerunning.
-The model is separate from the earlier CatBoost benchmark.
+Open `artifacts/aml_network/explorer.html` locally. It is a standalone report. Select a transfer and toggle neighbours to inspect the evidence. Links represent ordered account pairs. The displayed amount refers to the earliest payment on that link. No real account identifiers are displayed.
 
-## What the features mean
+## Method
 
-- An endpoint is a bank-account pair, internally hashed for joins. Hashes and
-  raw identifiers are excluded from the model. Hash collisions are possible.
-- Incoming fan-in counts distinct prior senders to the recipient. Outgoing
-  fan-out counts distinct prior recipients of the sender. Both exclude self
-  edges and use the preceding 24 hours. One-hour and 24-hour transaction
-  counts include self transfers. All histories exclude equal timestamps.
-- Reverse gap measures time since the last payment in the opposite direction.
-  A reciprocal flag covers two-node cycles within 24 hours only. It does not
-  establish that the same funds returned. No multi-hop inference is made.
-- Counts span currencies. Spending histories are restricted to each sender's
-  payment currency. Raw amounts have no common converted monetary unit.
+The historical graph uses only training events before 4 September 2022. Self transfers contribute to activity counts but are excluded from links. Louvain runs on an unweighted undirected projection. The directed graph retains separate incoming and outgoing neighbours. Singleton groups are omitted from the multi-account count.
 
-## Model checks
+The cycle screen looks for three distinct accounts where the first observed payment on each directed pair forms a strictly ordered loop within 24 hours. It misses loops that require a later payment on a repeated link, simultaneous events and longer chains. The explorer checks simulation labels after detection. These labels do not enter the graph. This screen is independent of the neural classifier.
 
-The initial LightGBM configuration failed the positive calibration slope
-check. The revised fit limits leaf updates, starts from zero margin, and
-regularizes leaves. The early validation comparison uses identical settings
-for the network model and a control retaining amount, currency, self-transfer
-and sender spending features. The later validation period fits calibration
-and an F1 cutoff. Whole-validation metrics are in-sample for these choices.
-The test period was previously reviewed in notebook 16.
+The one-layer GraphSAGE encoder combines five log-scaled node features with their incoming and outgoing neighbour means. A shared learned projection produces 12 features per endpoint. An edge classifier combines the endpoint vectors with transaction details and common community membership. Unseen endpoints get a zero vector and a missing-node indicator. The local comparison zeros neighbour means and common community membership but retains each account's own historical statistics. The comparison measures the combined change.
 
-Review budgets apply to the whole historical test period with ties included.
-Segment counts overlap. Model scores rank simulated transactions and do not
-justify real-world action against accounts.
+Training uses all 1,735 positives after the graph cutoff within the train split and 80,000 sampled negatives. Scores are rankings, not calibrated probabilities. Each model uses the 99.8th percentile of its own validation scores as its alert threshold. Evaluation covers the full later test split. This split was also used in earlier project experiments and is not a fresh independent validation cohort.
+
+## Interpretation
+
+The graph model improved average precision from 0.0975 to 0.2145 over the local comparison. Of 2,111 alerts, 500 were true positives and 1,611 false positives. The earlier LightGBM challenger scored 0.6438 AP on this split using a different feature pipeline and training window. Keep the neural model offline. The single snapshot cycle does not have a positive laundering label on any of its three transfers.
+
+The report takes the LightGBM metrics from the packaged historical benchmark. Regenerate all stages after a source or feature change. Model weights, feature snapshot and test metrics are stored under `artifacts/aml_network`. No wallet service is required.

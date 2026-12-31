@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FraudLens | Network review</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui;color:#173c35;background:#f2f5f2}
+main{max-width:1150px;margin:auto;padding:28px 4%}header{background:#103a32;color:white;padding:18px 5%;font-size:18px}
+article{background:white;border:1px solid #dfe6e1;padding:22px;border-radius:18px;margin:14px 0;min-width:0}
+h1,h2,p{margin:0 0 10px}h1{font-size:32px;letter-spacing:-1px}h2{font-size:18px}small,p{color:#506b64}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+#stats{background:#124637;color:#dbf4dc}#stats strong{display:block;font-size:24px;color:white}
+button{border:1px solid #ccdcd6;border-radius:12px;background:white;padding:12px;cursor:pointer;font:inherit;color:inherit;text-align:left;width:100%;margin:5px 0}
+button[aria-pressed=true]{border-color:#1a624d;background:#edf8ef}button:hover{background:#f2f6ee}
+svg{width:100%;display:block}text{font:600 15px system-ui;text-anchor:middle;dominant-baseline:central}
+#note{border-left:3px solid #ce8e33;padding:10px;background:#fffaef;margin-top:15px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:10px 4px;border-top:1px solid #e4ebe7}td:first-child,th:first-child{text-align:left}
+@media(max-width:730px){.grid{grid-template-columns:1fr;gap:0}article{padding:14px}table{font-size:12px}h1{font-size:26px}#stats div{width:46%}}
+</style></head>
+<body><header><b>FraudLens</b> &nbsp; / &nbsp; AML research</header>
+<main><small>IBM HI-SMALL &nbsp; / &nbsp; 01-03 SEP 2022</small>
+<h1>Transaction network</h1><p>The historical graph is frozen before model training. Account letters are local aliases.</p>
+<article class="row" id="stats"></article>
+<div class="grid"><article><div class="row"><h2>Directed transfers</h2><label><input type="checkbox" checked id="peers"> Show neighbours</label></div>
+<svg viewBox="0 0 520 410" aria-label="Three accounts and their directed transfers" role="img">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="context-stroke"/></marker></defs><g id="map"></g></svg>
+<p id="detail"></p><small>Green marks the cycle. Orange highlights the selected leg. Grey arrows show related account pairs.</small></article>
+<article><small>HISTORICAL PATTERN REVIEW</small><h2>Three-account cycle</h2><p>Select a transfer to inspect its direction and timing.</p><div id="steps"></div><div id="note"></div></article></div>
+<article><h2>Model comparison</h2><p id="population"></p>
+<table><thead><tr><th>Model</th><th>AP</th><th>Precision</th><th>Recall</th><th>Alerts</th></tr></thead><tbody id="scores"></tbody></table>
+<p>AP means average precision. The two neural models use the same training sample. Their thresholds target the highest 0.2% of validation scores. The earlier LightGBM run uses a different training window and policy.</p>
+<small>Historical research only. No live wallet decisions use this model.</small></article></main>
+<script>
+const data=__REPORT__, net=data.network, $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US');
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+for(const [name,n] of Object.entries({'Accounts':net.vertices,'Directed links':net.links,'Multi-account groups':net.communities,'Ordered cycles':net.cycles})){
+ const item=add($('stats'),'div',name);add(item,'strong',fmt(n))
+}
+const example=net.examples[0];
+if(example){
+ const ids=[...example.nodes,...Object.keys(example.groups).map(Number).filter(i=>!example.nodes.includes(i))];
+ const name=i=>String.fromCharCode(65+ids.indexOf(i));
+ const pos=ids.map((id,i)=>{const angle=2*Math.PI*(i-3)/(ids.length-3)-Math.PI/2;
+ return [[260,105],[365,280],[155,280]][i]||[260+220*Math.cos(angle),205+175*Math.sin(angle)]});
+ const legs=example.links.filter(l=>l.ring);
+ let selected=0;
+ function shape(tag,attrs){const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);$('map').append(el);return el}
+ function draw(){
+ $('map').replaceChildren();
+ for(const l of example.links.filter(l=>l.ring||$('peers').checked).sort((a,b)=>a.ring-b.ring)){
+ const [x,y]=pos[ids.indexOf(l.a)],[u,v]=pos[ids.indexOf(l.b)],r=Math.hypot(u-x,v-y);
+ const line=shape('line',{x1:x,y1:y,x2:u-(u-x)*26/r,y2:v-(v-y)*26/r,stroke:l===legs[selected]?'#cd731c':l.ring?'#23725b':'#afc3bf','stroke-width':l.ring?5:2,'marker-end':'url(#arrow)'});
+ const title=document.createElementNS(line.namespaceURI,'title');title.textContent=name(l.a)+' to '+name(l.b)+' / '+l.n+' transfers';line.append(title)
+ }
+ ids.forEach((id,i)=>{if(i>=3&&!$('peers').checked)return;const [x,y]=pos[i];
+ shape('circle',{cx:x,cy:y,r:23,fill:i<3?'#124637':'#deeae5'});shape('text',{x,y,fill:i<3?'white':'#173c35'}).textContent=name(id)})
+ const l=legs[selected];$('detail').textContent='Account '+name(l.a)+' to '+name(l.b)+' / '+l.time+' / Louvain groups '+example.groups[l.a]+' and '+example.groups[l.b];
+ [...$('steps').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===selected))
+ }
+ legs.forEach((l,i)=>{const b=add($('steps'),'button',name(l.a)+' to '+name(l.b)+'  /  '+l.currency+' '+fmt(Number(l.first)));add(b,'div',l.time);b.onclick=()=>{selected=i;draw()}});
+ $('peers').onchange=draw;draw();
+ $('note').textContent='First transfers formed a loop in '+((example.times[2]-example.times[0])/3600).toFixed(2)+' hours. '+legs.reduce((a,l)=>a+l.positive,0)+' transfers on these directed pairs carry a laundering label. A cycle alone does not establish fraud.'
+}else{$('note').textContent='No qualifying cycles in this snapshot.'}
+$('population').textContent=fmt(data.metrics.graph.test.rows)+' test transactions including '+fmt(data.metrics.graph.test.positives)+' labelled positives.';
+for(const [label,m] of [['Local features',data.metrics.local.test],['GraphSAGE',data.metrics.graph.test],['LightGBM',data.challenger]]){
+ const tr=add($('scores'),'tr','');for(const value of [label,m.ap.toFixed(4),(100*m.precision).toFixed(1)+'%',(100*m.recall).toFixed(1)+'%',fmt(m.alerts)])add(tr,'td',value)
+}
+</script></body></html>

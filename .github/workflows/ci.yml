@@ -18,10 +18,22 @@ jobs:
           python-version: "3.11"
 
       - name: Install package with dev dependencies
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,wallet,benchmark,optimization,ledger-test,streaming]"
 
       - name: Lint with Ruff
         run: ruff check src scripts tests
 
       - name: Run tests
         run: pytest -q
+
+  containers:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/wallet_secrets.py
+      - run: docker compose -f compose.wallet.yml config --quiet
+      - run: docker compose -f compose.wallet.yml build wallet
+      - run: docker run --rm fraudlens-wallet:lab python -c "import fraud_detection.wallet, fraud_detection.gateway"
+      - run: docker build -t fraudlens-scoring .

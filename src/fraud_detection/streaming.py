@@ -58,7 +58,7 @@ class State:
         return valid, rejected, duplicates, pending, latest
 
 
-def route(valid, history, bundle, policy):
+def route(valid, history, bundle, policy, version=None):
     if not valid:
         return []
     frame = pd.DataFrame(history.batch([event for _, event in valid]))
@@ -68,9 +68,41 @@ def route(valid, history, bundle, policy):
     x["category"] = pd.Categorical(x.category, categories=bundle["categories"])
     raw = bundle["model"].predict(x, raw_score=True, num_threads=2)
     scores = bundle["calibrator"].predict_proba(np.asarray(raw).reshape(-1, 1))[:, 1]
-    result = decide(
-        policy, "banksim", frame[sorted(ALLOWED["banksim"])], scores, bundle["threshold"]
-    )
+    threshold = bundle["threshold"]
+    explanations = [{} for _ in valid]
+    if version:
+        from scipy.special import expit
+
+        candidate = bundle.get("compact")
+        alternate = None
+        if candidate:
+            compact_raw = bundle["model"].predict(
+                x, raw_score=True, num_iteration=candidate["trees"], num_threads=2
+            )
+            alternate = expit(candidate["coef"] * compact_raw + candidate["bias"])
+        iterations = -1
+        if version == "compact":
+            if not candidate:
+                raise RuntimeError("Candidate artifact mismatch")
+            scores, alternate = alternate, scores
+            raw = compact_raw
+            iterations = candidate["trees"]
+            threshold = candidate["threshold"]
+        contrib = bundle["model"].predict(
+            x, pred_contrib=True, num_iteration=iterations, num_threads=2
+        )
+        if not np.allclose(contrib.sum(axis=1), raw):
+            raise RuntimeError("Tree contributions do not reconcile")
+        for i, values in enumerate(contrib):
+            explanations[i] = {
+                "version": version,
+                "sha256": bundle["digest"],
+                "shadow_score": float(alternate[i]) if alternate is not None else None,
+                "margin": float(raw[i]),
+                "base": float(values[-1]),
+                "shap": dict(zip(bundle["features"], values[:-1].tolist(), strict=True)),
+            }
+    result = decide(policy, "banksim", frame[sorted(ALLOWED["banksim"])], scores, threshold)
     return [
         (
             event[0],
@@ -80,10 +112,13 @@ def route(valid, history, bundle, policy):
                     event_id=event[0],
                     source_offset=offset,
                     policy=policy.version,
-                    threshold=bundle["threshold"],
+                    threshold=threshold,
+                    **explanation,
                 ),
                 allow_nan=False,
             ),
         )
-        for (offset, event), row in zip(valid, result.to_dict("records"), strict=True)
+        for (offset, event), row, explanation in zip(
+            valid, result.to_dict("records"), explanations, strict=True
+        )
     ]

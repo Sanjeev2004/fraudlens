@@ -1,0 +1,19 @@
+# Copy to host Caddy configuration. Replace both hosts, ports and password hash.
+demo.example.com {
+    @private path /auth/register /docs* /redoc* /openapi.json
+    respond @private 404
+    request_body {
+        max_size 64KB
+    }
+    reverse_proxy 127.0.0.1:18010
+}
+
+score.example.com {
+    basic_auth {
+        visitor REPLACE_WITH_CADDY_PASSWORD_HASH
+    }
+    request_body {
+        max_size 64KB
+    }
+    reverse_proxy 127.0.0.1:18000
+}

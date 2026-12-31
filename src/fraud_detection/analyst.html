@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FraudLens | Payment operations</title>
 <style>
@@ -36,12 +36,21 @@ dialog::backdrop{background:#0d2d2777}dialog label{display:block;margin:14px 0}d
 </style></head><body>
 <header><b><svg class="logo" width="32" height="34" viewBox="0 0 32 34" fill="none"><path d="M16 2L30 7V16Q29 26 16 32Q3 26 2 16V7Z" stroke="#c9f388" stroke-width="2.4"/><path d="M7 17H12L15 11L18 22L21 16H26" stroke="#c9f388" stroke-width="2"/></svg>FraudLens</b><div class="row"><span>BankSim · Local simulation</span><button id="logout" hidden>Lock</button></div></header>
 <main>
-<section id="login"><h1>Analyst workspace</h1><p>Enter the temporary demo key from the payment lab terminal to view this session.</p>
-<form id="access"><label>Demo key<input type="password" autocomplete="off" required id="key"></label><button class="primary">Open dashboard</button></form></section>
+<section id="login"><h1>Analyst workspace</h1><p>Select your role and enter its temporary password from the payment lab terminal.</p>
+<p><a href="/bank" style="color:inherit">Open banking dashboard &rarr;</a></p>
+<p><a href="/workspace" style="color:inherit">Open unified workspace and loans &rarr;</a></p>
+<p><a href="/compliance" style="color:inherit">Open compliance workspace &rarr;</a></p>
+<form id="access"><label>Account <select id="user"><option>admin</option><option>analyst</option><option>auditor</option></select></label><br><br><label>Password<input type="password" autocomplete="off" required id="key"></label><button class="primary">Open dashboard</button></form></section>
 <p id="error" class="error" role="alert"></p>
 <div id="board" hidden>
-<div class="row"><div><h1>Payment operations</h1><p id="sync"></p></div><div class="row"><button id="refresh">Refresh</button><button id="add" class="primary">+ Simulate payment</button></div></div>
+<div class="row"><div><h1>Payment operations</h1><p id="sync"></p></div><div class="row"><button id="audit" hidden>Security log</button><button id="refresh">Refresh</button><button id="add" class="primary">+ Simulate payment</button></div></div>
 <div class="stats" id="stats"></div>
+<details id="govern" hidden><summary style="cursor:pointer">Model governance · <span id="activeModel"></span></summary>
+<section><h2>BankSim releases</h2><p>Historical test precision / recall. Both versions score each new payment. The approved version determines the model alert.</p>
+<div id="comparison"></div><p id="monitor"></p>
+<form id="change"><label>Decision reason<input required minlength="5" maxlength="500" id="reason"></label>
+<div class="row"><button value="PROPOSE">Propose compact</button><button value="APPROVE">Approve compact</button><button value="REJECT">Reject</button><button value="ROLLBACK">Restore full</button></div></form>
+<p id="modelError" role="status"></p><div id="history"></div></section></details>
 <div class="grid"><div><section>
 <nav><button class="active" data-mode="all">Transactions</button><button data-mode="open">Review queue</button><button data-mode="closed">Resolved</button></nav>
 <div class="row"><input type="search" id="search" aria-label="Search payments" placeholder="ID, wallet or category"><select id="filter" aria-label="Filter status"><option value="">All statuses</option><option>POSTED</option><option>REVIEW</option><option>VERIFY</option><option>DECLINE</option><option>PENDING</option><option>INSUFFICIENT_FUNDS</option></select></div>
@@ -52,7 +61,7 @@ dialog::backdrop{background:#0d2d2777}dialog label{display:block;margin:14px 0}d
 <aside><h2>System health</h2><div id="health"></div></aside>
 <aside><h2>LightGBM performance</h2><small>Historical BankSim test set</small><div id="metrics"></div></aside></div></div></div>
 </main>
-<dialog id="detail"><div class="row"><b>Payment details</b><button onclick="this.closest('dialog').close()">Close</button></div><div id="info"></div>
+<dialog id="logs" style="width:min(850px,95%)"><button onclick="this.closest('dialog').close()">Close</button><h2>Security log</h2><pre id="events" style="white-space:pre-wrap"></pre></dialog><dialog id="detail"><div class="row"><b>Payment details</b><button onclick="this.closest('dialog').close()">Close</button></div><div id="info"></div>
 <form id="resolve"><label>Analyst finding<select id="finding" required><option value="">Choose outcome</option><option>FRAUD</option><option>LEGITIMATE</option><option>INCONCLUSIVE</option></select></label><p>Closing a review does not release funds or change the payment status.</p><button class="primary">Close review</button></form><p class="error" id="caseError"></p></dialog>
 <dialog id="new"><div class="row"><b>Simulate payment</b><button onclick="this.closest('dialog').close()">Close</button></div>
 <form id="submit"><label>Customer<select id="customer"><option>C1</option><option>C2</option></select></label>
@@ -63,13 +72,40 @@ dialog::backdrop{background:#0d2d2777}dialog label{display:block;margin:14px 0}d
 const $=id=>document.getElementById(id), money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100),pct=n=>(100*n).toFixed(2)+'%';
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const line=(a,b)=>'<div class="line"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>';
-let token='',data,mode='all',selected,busy=false,pending=null;
+let role='', token='',data,mode='all',selected,busy=false,pending=null;
 async function api(url,options={}){
- const res=await fetch(url,{...options,cache:'no-store',headers:{'X-Demo-Key':token,...options.headers}});
- if(!res.ok)throw Error(res.status===401?'Invalid or expired demo key.':(await res.json()).detail||'Request failed');
+ const res=await fetch(url,{...options,cache:'no-store',headers:{Authorization:'Bearer '+token,...options.headers}});
+ if(res.status===401 && token){location.reload();throw Error("Session expired")}
+ if(res.status===204)return;
+ if(!res.ok)throw Error(res.status===401?'Invalid credentials or expired session.':(await res.json()).detail||'Request failed');
  return res.json()
 }
+function governance(){
+ const m=data.models;if(!m)return;
+ $('govern').hidden=false;$('activeModel').textContent=m.active+' active';
+ $('comparison').innerHTML=[['Full · 100 trees',data.metrics],['Compact · 50 trees',m.candidate]].map(([name,x])=>line(name,x?pct(x.precision)+' / '+pct(x.recall):'Unavailable')).join('');
+ $('monitor').textContent='Model alert rate · '+m.window+' recent decisions · '+(m.rate==null?'n/a':pct(m.rate))+' vs '+(m.expected==null?'n/a':pct(m.expected))+' historical'+(m.drift?' · Drift warning':m.window<30?' · Collecting samples':'');
+ $('history').innerHTML=m.events.map(e=>line(e.action+' · '+e.actor+' · '+new Date(e.created_at).toLocaleString(),e.reason)).join('');
+ const last=m.events[0]?.action;
+ const actions=last==='PROPOSE'?['APPROVE','REJECT']:last==='APPROVE'?['ROLLBACK']:['PROPOSE'];
+ $('change').hidden=!m.candidate||role==='auditor'||(role==='analyst')!==(actions[0]==='PROPOSE');
+ for(const btn of $('change').querySelectorAll('button'))btn.hidden=!actions.includes(btn.value)
+}
+$('change').onsubmit=async e=>{
+ e.preventDefault();if(!e.submitter||e.submitter.hidden)return;
+ try{await api('/analyst/models',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:e.submitter.value,revision:data.models.events[0]?.id||0,note:$('reason').value})});
+ $('reason').value='';$('modelError').textContent='Decision recorded';await refresh()}catch(err){$('modelError').textContent=err.message}
+};
+const timeline=document.createElement('section');
+timeline.innerHTML='<h2>Investigation timeline</h2><div id="timeline"></div><form id="noteForm"><label>Case note<input id="note" minlength="5" maxlength="500" required></label><button>Save note</button></form>';
+$('resolve').before(timeline);
+$('noteForm').onsubmit=async e=>{e.preventDefault();try{
+ await api('/analyst/notes/'+selected,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:$('note').value})});
+ $('note').value='';await refresh()
+}catch(err){$('caseError').textContent=err.message}};
+$('detail').addEventListener('close',()=>{$('note').value=''});
 function render(){
+ governance();
  const all=data.payments, posted=all.filter(r=>r.status==='POSTED'),open=all.filter(r=>r.status==='REVIEW'&&!r.outcome);
  $('stats').innerHTML=[['Payments',all.length],['Posted amount',money(posted.reduce((s,r)=>s+r.payload.amount_minor,0))],['Open reviews',open.length],['Declined',all.filter(r=>r.status==='DECLINE').length]].map(([k,v])=>'<section><small>'+k+'</small><strong>'+v+'</strong></section>').join('');
  $('wallets').innerHTML=data.wallets.map(w=>line((w.reference.startsWith('C')?'Customer ':'Merchant ')+w.reference,money(w.balance_minor))).join('');
@@ -88,7 +124,7 @@ function table(){
  const items=data.payments.filter(r=>(mode==='all'||(mode==='open'?r.status==='REVIEW'&&!r.outcome:r.outcome))&&(!f||r.status===f)&&[r.id,r.payload.customer,r.payload.merchant,r.payload.category].join(' ').toLowerCase().includes(q));
  if(mode==='open')items.sort((a,b)=>b.decision.score-a.decision.score);
  $('rows').innerHTML=items.map(r=>'<tr><td><button data-id="'+esc(r.id)+'">'+esc(r.id.slice(0,8))+'</button><br><small>'+new Date(r.created_at).toLocaleTimeString()+'</small></td><td>'+esc(r.payload.customer+' → '+r.payload.merchant)+'</td><td>'+money(r.payload.amount_minor)+'</td><td>'+(r.decision?pct(r.decision.score):'—')+'</td><td><span class="tag '+esc(r.status)+'">'+esc(r.status.replaceAll('_',' '))+'</span></td><td>'+esc(r.outcome||'—')+'</td></tr>').join('');
- $('empty').hidden=items.length>0;$('empty').textContent=data.payments.length?'No matching payments.':'Simulate a payment to start this session.';
+ $('empty').hidden=items.length>0;$('empty').textContent=data.payments.length?'No matching payments.':(role==='admin'?'Simulate a payment to start this session.':'Waiting for simulated payments.');
  $('count').textContent=items.length+' of '+data.payments.length+' payments'
 }
 async function refresh(){
@@ -97,8 +133,23 @@ async function refresh(){
  catch(e){$('error').textContent=e.message;$('sync').textContent='Refresh failed · Last snapshot shown'}
  finally{busy=false}
 }
-$('access').onsubmit=e=>{e.preventDefault();token=$('key').value.trim();$('key').value='';refresh()};
-$('logout').onclick=()=>location.reload();$('refresh').onclick=refresh;
+$('access').onsubmit=e=>{e.preventDefault();login()};
+async function login(){
+ const password=$('key').value;$('key').value='';
+ try{
+ const session=await api('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('user').value,password})});
+ token=session.access_token;role=session.role;
+ $('add').hidden=role!=='admin';$('audit').hidden=role==='analyst';
+ $('logout').textContent='Sign out ('+role+')';await refresh()
+ }catch(e){$('error').textContent=e.message}
+}
+$('logout').onclick=async()=>{try{await api('/auth/logout',{method:'POST'})}finally{location.reload()}};
+$('audit').onclick=async()=>{try{
+ const events=await api('/auth/audit');
+ $('events').textContent=events.map(e=>new Date(e.time*1000).toLocaleString()+'  '+e.user+'  '+e.method+' '+e.route+'  '+e.status+' '+e.payment).join('\n');
+ $('logs').showModal()
+}catch(e){$('error').textContent=e.message}};
+$('refresh').onclick=refresh;
 setInterval(()=>{if(!$('board').hidden)refresh()},4000);
 $('search').oninput=table;$('filter').onchange=table;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelector('.active').classList.remove('active');b.classList.add('active');mode=b.dataset.mode;$('filter').value='';$('search').value='';table()});
@@ -106,7 +157,15 @@ function details(id){
  const r=data.payments.find(r=>r.id===id);if(!r)return;
  const d=r.decision;
  $('info').innerHTML='<p>'+esc(id)+'</p>'+line('Status',r.status)+line('Customer → merchant',r.payload.customer+' → '+r.payload.merchant)+line('Category',r.payload.category)+line('Amount',money(r.payload.amount_minor))+line('Step',r.payload.step)+line('Ledger transfer',r.transfer_id??'—')+(d?line('Risk score',pct(d.score))+line('Model threshold',pct(d.threshold))+line('Policy action',d.action)+line('Reasons',d.reasons)+line('Policy',d.policy):'')+(r.outcome?line('Outcome',r.outcome)+line('Closed',new Date(r.resolved_at).toLocaleString()):'');
- $('resolve').hidden=r.status!=='REVIEW'||!!r.outcome
+ if(d?.shap){
+  const factors=Object.entries(d.shap).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,5);
+  $('info').innerHTML+=line('Model',d.version+' · '+d.sha256.slice(0,12))+line('Shadow score',d.shadow_score==null?'n/a':pct(d.shadow_score))+
+  '<h2>Top TreeSHAP contributions</h2><p>Signed changes to the raw model margin before calibration.</p>'+factors.map(([k,v])=>line(k,(v>0?'+':'')+v.toFixed(3))).join('')+line('Base / final margin',d.base.toFixed(3)+' / '+d.margin.toFixed(3))
+ }
+ $('timeline').innerHTML=line('Submitted',new Date(r.created_at).toLocaleString())+(data.notes||[]).filter(n=>n.payment_id===id).map(n=>line(n.actor+' · '+new Date(n.created_at).toLocaleString(),n.note)).join('')+
+ '<h2>Related payments</h2>'+data.payments.filter(t=>t.id!==id&&(t.payload.customer===r.payload.customer||t.payload.merchant===r.payload.merchant)).slice(0,5).map(t=>line(t.payload.customer+' → '+t.payload.merchant,money(t.payload.amount_minor)+' · '+t.status)).join('');
+ $('noteForm').hidden=role==='auditor'||!d;
+ $('resolve').hidden=role==='auditor'||r.status!=='REVIEW'||!!r.outcome
 }
 $('rows').onclick=e=>{if(!e.target.dataset.id)return;selected=e.target.dataset.id;$('caseError').textContent='';$('finding').value='';details(selected);$('detail').showModal()};
 $('resolve').onsubmit=async e=>{e.preventDefault();try{await api('/analyst/reviews/'+selected,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outcome:$('finding').value})});$('detail').close();await refresh()}catch(err){$('caseError').textContent=err.message}};

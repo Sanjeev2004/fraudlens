@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FraudLens • Banking</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#172e2a;font:15px/1.5 system-ui,sans-serif}header,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{background:#103a32;color:white;padding:18px max(5%,calc((100% - 1100px)/2))}b{font-size:20px;letter-spacing:-.7px}a{color:inherit}header a{color:#d9efda;text-decoration:none;font-size:14px}main{width:min(1100px,92%);margin:32px auto}section,article{background:white;border:1px solid #dfe6e1;border-radius:20px;padding:24px;min-width:0}h1,h2,p{margin:0 0 12px}h1{font-size:30px;letter-spacing:-1px}h2{font-size:18px;letter-spacing:-.4px}small,p,label{color:#547069}label{display:block;font-size:14px;margin-bottom:14px}input,select,button{font:inherit;border-radius:10px;padding:11px 14px;border:1px solid #cfdcd5;background:white;color:inherit}input,select{width:100%;margin-top:5px;color:#163b32}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(.93)}button:disabled{opacity:.5;cursor:wait}.primary{background:#145849;border-color:transparent;color:white}#login{max-width:460px;margin:9vh auto;padding:34px}.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;margin-top:22px}.stack{display:grid;align-content:start;gap:18px;min-width:0}.hero{background:radial-gradient(circle at 104% -15%,#447a5e 0 23%,#245d49 23% 36%,transparent 36%),#123f36;color:white;border:0;padding:28px}.hero small{color:#daeee1}#balance{font-size:clamp(26px,5vw,43px);font-weight:600;letter-spacing:-1px;overflow-wrap:anywhere;margin:8px 0 30px}progress{width:100%;height:9px;accent-color:#cbf598}#badge,#notice:not(:empty){background:#def2db;color:#235638;padding:8px 12px;border-radius:10px;font-size:14px}#notice:not(:empty){margin:12px 0;position:sticky;top:8px;z-index:1}#notice.bad:not(:empty){background:#ffe5d9;color:#8d361c}.line{padding:14px 0;border-top:1px solid #edf1ee;font-variant-numeric:tabular-nums}.credit{color:#077153}#alerts .line{color:#904a18}#staff{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}#staff input{width:140px;margin:0}#more{margin-top:10px}#logout{padding:6px 12px;color:#173f32}button.primary{width:100%}#staff button{width:auto}[hidden]{display:none!important}dialog{border:0;border-radius:20px;padding:28px;max-width:92vw}dialog::backdrop{background:#082a2477}
+@media(max-width:740px){.grid{grid-template-columns:1fr}main{margin-top:18px}section,article,#login{padding:18px}header{padding:14px 4%}.row{gap:9px}.hero{padding:20px}}
+</style></head>
+<body><header><b><span style="color:#c9f388">◈</span> FraudLens &nbsp; / &nbsp; Banking</b><div class="row"><a href="/" id="ops">Analyst workspace ↗</a><button id="logout" hidden>Sign out</button></div></header>
+<main><div id="notice" role="status"></div>
+<section id="login"><small>FRAUDLENS &nbsp; / &nbsp; SIMULATION</small><h1>Access your account</h1><p>Use your temporary payment lab credentials. All funds are simulated.</p>
+<form id="signin"><label>Account<input id="user" value="C1" required pattern="C[0-9]{1,16}|admin" autocomplete="username" placeholder="C1, C2 or admin"></label>
+<label>Password<input required type="password" id="password" autocomplete="current-password"></label><button class="primary">Sign in</button></form>
+<form id="otp" hidden><p>Simulated inbox · valid for 2 minutes</p><h2 id="demo"></h2><label>Enter code<input id="code" required pattern="[0-9]{6}" autocomplete="one-time-code" inputmode="numeric"></label><button class="primary">Verify code</button><button type="button" id="back">Start over</button></form>
+<details id="signup"><summary style="margin-top:18px;cursor:pointer">Register a new customer</summary>
+<form id="register"><p>Use a new synthetic reference. Admin verification is required before moving money.</p><label>Reference<input required pattern="C[0-9]{1,16}" id="newUser" placeholder="C3"></label><label>Lab password · 12+ characters<input id="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><label>Transaction PIN<input required type="password" id="newPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-digit PIN"></label><button>Create account</button></form></details></section>
+<div id="home" hidden><div class="row"><h1 id="title"></h1><div class="row"><span id="badge"></span><button id="refresh">↻ Refresh</button></div></div>
+<form id="staff" hidden><input aria-label="Customer reference" id="lookup" pattern="C[0-9]{1,16}" required value="C1"><button>Open account</button><button value="create">Create customer</button></form>
+<div class="grid"><div class="stack"><article class="hero"><small>Available balance · INR</small><div id="balance"></div><div class="row"><small>Daily debits · IST</small><span id="spent"></span></div><progress id="usage" aria-label="Daily limit used"></progress></article>
+<section id="safety"><h2>Account security</h2><p id="sessions"></p><p id="warning" role="alert"></p><button id="revoke">Sign out other sessions</button>
+<form id="enroll" hidden><label>Set a transaction PIN before adding beneficiaries<input required type="password" id="firstPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-digit PIN"></label><button>Set PIN</button></form>
+<div id="manage"><h2 style="margin-top:18px">Beneficiaries</h2><p id="saved"></p><form id="beneficiary"><label>Customer reference<input id="other" required pattern="C[0-9]{1,16}" placeholder="C2"></label><label>Transaction PIN<input required type="password" id="benefitPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-digit PIN"></label><button value="PUT">Add</button> <button value="DELETE">Remove</button></form></div></section>
+<section id="twoFactor"><h2>Authenticator app</h2><p id="authState"></p>
+<form id="startFactor"><label>Transaction PIN<input type="password" inputmode="numeric" id="factorPin" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"></label><button>Set up authenticator</button></form>
+<form hidden id="confirmFactor"><p>Enter this temporary setup key manually in your authenticator. Use six digits and 30 seconds. Keep it private.</p><code style="overflow-wrap:anywhere" id="secret"></code>
+<label>App code<input id="factorCode" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="off"></label><button>Enable app codes</button></form></section>
+<section><h2 id="vpa"></h2><div id="receipts" style="overflow-wrap:anywhere"></div></section>
+<section><h2>Account activity</h2><div id="entries"></div><button id="more" hidden>Older transactions</button></section></div>
+<div class="stack"><section><h2 id="moveTitle">Send money</h2><form id="movement">
+<label id="kindLabel" hidden>Operation<select id="kind"><option value="transfer">Transfer</option><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option></select></label>
+<label id="channelLabel">Payment method<select id="channel"><option value="transfer">Account transfer</option><option value="upi">UPI simulation</option></select></label>
+<label id="addressLabel" hidden>Beneficiary UPI address<input id="address" pattern="c[0-9]{1,16}@lab" required disabled placeholder="c2@lab"></label>
+<label id="toLabel">Recipient account<input required pattern="C[0-9]{1,16}" list="choices" id="recipient" placeholder="C2"></label><datalist id="choices"></datalist>
+<label>Amount in rupees<input id="amount" required inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" placeholder="0.00"></label><button id="send" class="primary">Review transaction</button></form><p id="blocked" hidden>Transfers require verified KYC and an unfrozen account.</p></section>
+<section><h2>Transfer checks</h2><div id="checks"></div></section>
+<section><h2>Payment alerts</h2><div id="alerts"></div></section>
+<section id="admin" hidden><h2>Account controls</h2><form id="controls"><label>KYC decision<select id="kyc"><option value="">Keep current status</option><option>VERIFIED</option><option>REJECTED</option></select></label>
+<label>Daily limit in rupees<input required id="cap" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label><button>Save controls</button></form><hr><button id="freeze"></button></section></div></div></div>
+<dialog id="review"><h2>Confirm transaction</h2><p id="summary"></p><label id="pinLabel">Transaction PIN<input required type="password" id="transferPin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-digit PIN"></label><div class="row"><button id="cancel">Cancel</button><button id="confirm" style="background:#c9f388">Confirm</button></div></dialog></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100);
+let token='',role='',ref='',current,pending,busy=false;
+function notice(text='',bad=false){$('notice').textContent=text;$('notice').className=bad?'bad':''}
+let challenge,expiry;
+function start(){challenge=null;$('demo').textContent='';$('code').value='';$('otp').hidden=true;$('signin').hidden=$('signup').hidden=false}
+function reset(){clearSetup();clearTimeout(expiry);start();document.querySelectorAll('input[type=password]').forEach(el=>el.value='');$('beneficiary').reset();$('choices').replaceChildren();$('saved').textContent='';token=role=ref='';pending=current=null;$('home').hidden=$('logout').hidden=true;$('login').hidden=$('ops').hidden=false;$('review').close();$('movement').reset();$('entries').replaceChildren();$('alerts').replaceChildren();$('balance').textContent='';$('lookup').value='C1'}
+async function api(path,method='GET',body,key,pin){
+ const headers={'Content-Type':'application/json'};
+ if(pin)headers['X-Transaction-Pin']=pin;
+ if(token)headers.Authorization='Bearer '+token;
+ if(key)headers['Idempotency-Key']=key;
+ const r=await fetch(path,{method,headers,body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+ if(r.status===401&&token)reset();
+ const data=r.status===204?{}:await r.json();
+ if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Check the submitted values');
+ return data
+}
+function bind(id,fn,event='click'){$(id).addEventListener(event,async e=>{
+ e.preventDefault();if(busy)return;busy=true;notice();
+ document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ try{await fn(e)}catch(err){notice(err.message,true)}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+})}
+function line(parent,name,date,value,positive){
+ const li=document.createElement('div'),left=document.createElement('div'),time=document.createElement('small'),right=document.createElement('strong');
+ li.className='line';left.textContent=name;time.textContent=new Date(date).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST';
+ left.append(document.createElement('br'),time);right.textContent=value;if(positive)right.className='credit';li.append(left,right);$(parent).append(li)
+}
+let cursor;
+async function load(next=ref,older=false){
+ const d=await api('/customers/'+next+'/statement?limit=10'+(older?'&before='+cursor:''));
+ const info=await api('/auth/sessions');
+ $('sessions').textContent=info.active+' active session(s) · expires '+new Date(info.expires*1000).toLocaleTimeString();
+ $('warning').textContent=info.last_alert?'Repeated authentication failures detected at '+new Date(info.last_alert*1000).toLocaleString():'';
+ current=d;ref=next;const admin=role==='admin';
+ $('twoFactor').hidden=admin||!info.pin_set;$('channelLabel').hidden=admin;
+ $('authState').textContent=info.totp?'Enabled. Use your app on the next sign-in.':'Optional for this lab. Enabling it replaces the demo inbox and signs out other sessions.';
+ $('startFactor').hidden=info.totp;
+ $('vpa').textContent='UPI simulation · '+ref.toLowerCase()+'@lab';
+ $('receipts').replaceChildren();
+ if(!d.upi.length)$('receipts').textContent='No UPI transactions yet.';
+ for(const t of d.upi)line('receipts',t.status+' · '+t.payer+' → '+t.payee+' · '+t.request_id,t.created_at,money(t.amount_minor));
+ $('home').hidden=$('logout').hidden=false;$('login').hidden=true;
+ $('manage').hidden=admin||!info.pin_set;$('enroll').hidden=admin||info.pin_set;
+ $('pinLabel').hidden=admin;$('saved').textContent=d.beneficiaries.join(', ')||'No beneficiaries saved yet.';
+ $('choices').replaceChildren(...d.beneficiaries.map(v=>new Option(v,v)));
+ for(const id of ['admin','staff','kindLabel','ops'])$(id).hidden=!admin;
+ $('title').textContent=(admin?'Manage account ':'Account ')+ref;
+ $('lookup').value=ref;$('badge').textContent='KYC '+d.kyc+' · '+(d.frozen?'Frozen':'Not frozen');
+ $('balance').textContent=money(d.balance_minor);$('spent').textContent=money(d.spent_today)+' of '+money(d.daily_limit);
+ $('usage').max=d.daily_limit;$('usage').value=d.spent_today;
+ $('freeze').textContent=d.frozen?'Unfreeze account':'Freeze account';$('cap').value=(d.daily_limit/100).toFixed(2);$('kyc').value='';
+ $('movement').hidden=d.frozen||d.kyc!=='VERIFIED';$('blocked').hidden=!$('movement').hidden;
+ if(info.browser_changed)$('warning').textContent+=' Browser profile differs from first sign-in.';
+ $('checks').replaceChildren();
+ if(!d.transfer_checks.length)$('checks').textContent=admin?'No transfers assessed.':'No blocked transfers.';
+ for(const t of d.transfer_checks){
+   line('checks',t.status+' · '+t.recipient,t.created_at,money(t.amount_minor));
+   if(t.decision){
+     const p=document.createElement('p'),d=t.decision;
+     p.textContent=d.score+'/100 risk points · '+(Object.entries(d.points).map(([k,v])=>k.replaceAll('_',' ')+' +'+v).join(', ')||'No flags');
+     $('checks').append(p)
+   }
+ }
+ $('alerts').replaceChildren();if(!d.alerts.length)$('alerts').textContent='No payment alerts.';
+ for(const a of d.alerts)line('alerts',a.status+' · '+a.merchant,a.created_at,money(a.amount_minor));
+ if(!older){$('entries').replaceChildren();if(!d.entries.length)$('entries').textContent='No transactions yet.'}
+ for(const t of d.entries)line('entries',(t.delta_minor>0?'From ':'To ')+t.counterparty+' · #'+t.transfer_id,t.created_at,(t.delta_minor>0?'+':'')+money(t.delta_minor),t.delta_minor>0);
+ cursor=d.entries.at(-1)?.transfer_id;$('more').hidden=d.entries.length<10
+}
+function paise(v){const [a,b='']=v.split('.');const n=Number(a)*100+Number(b.padEnd(2,'0'));if(!Number.isSafeInteger(n)||n<=0||n>=2**46)throw Error('Enter a valid positive amount');return n}
+function kind(){const cash=$('kind').value!=='transfer',upi=$('channel').value==='upi';$('recipient').disabled=$('toLabel').hidden=cash||upi;$('address').disabled=$('addressLabel').hidden=!upi;$('moveTitle').textContent=cash?'Cash operation':'Send money'}
+$('channel').onchange=kind;
+function clearSetup(){$('secret').textContent='';$('factorCode').value='';$('confirmFactor').hidden=true}
+bind('startFactor',async()=>{
+ clearSetup();const setup=await api('/auth/totp/start','POST',{pin:take('factorPin')});
+ $('secret').textContent=setup.secret;$('confirmFactor').hidden=false;setTimeout(()=>{if($('secret').textContent===setup.secret)clearSetup()},180000)
+},'submit');
+bind('confirmFactor',async()=>{
+ await api('/auth/totp/confirm','POST',{code:take('factorCode')});clearSetup();await load();notice('Authenticator enabled. Wait for the next code before signing in.')
+},'submit');
+$('kind').onchange=kind;
+async function finish(d){
+ start();role=d.role;token=d.access_token;kind();
+ clearTimeout(expiry);expiry=setTimeout(()=>{reset();notice('Session expired. Sign in again.',true)},d.expires_in*1000);
+ try{await load(role==='admin'?'C1':role)}catch(err){reset();throw err}
+}
+function take(id){const value=$(id).value;$(id).value='';return value}
+bind('signin',async()=>{
+ const d=await api('/auth/login','POST',{username:$('user').value,password:take('password')});
+ if(!d.challenge)return finish(d);
+ challenge=d.challenge;$('demo').textContent=d.demo_code||'Use your authenticator';$('otp').querySelector('p').textContent=d.demo_code?'Simulated inbox · valid for 2 minutes':'Enter a fresh six-digit code';$('otp').hidden=false;$('signin').hidden=$('signup').hidden=true;$('code').focus()
+},'submit');
+bind('back',start);
+bind('otp',async()=>finish(await api('/auth/verify','POST',{challenge,code:take('code')})),'submit');
+bind('register',async()=>{
+ const username=$('newUser').value;
+ await api('/auth/register','POST',{username,password:take('newPassword'),pin:take('newPin')});
+ $('register').reset();$('signup').open=false;$('user').value=username;notice('Registered. Sign in to view your pending account.')
+},'submit');
+bind('enroll',async()=>{await api('/auth/pin','POST',{pin:take('firstPin')});await load();notice('PIN set.')},'submit');
+bind('beneficiary',async e=>{
+ const other=$('other').value,method=e.submitter?.value||'PUT';
+ await api('/customers/'+ref+'/beneficiaries/'+other,method,undefined,null,take('benefitPin'));
+ await load();$('recipient').value=method==='PUT'?other:'';notice('Beneficiaries updated.')
+},'submit');
+bind('revoke',async()=>{await api('/auth/revoke-others','POST');await load();notice('Other sessions signed out.')});
+bind('logout',async()=>{try{await api('/auth/logout','POST')}finally{reset()}});
+bind('refresh',()=>load());bind('more',()=>load(ref,true));
+bind('staff',async e=>{const name=$('lookup').value;if(e.submitter?.value==='create')await api('/customers/'+name,'POST');await load(name)},'submit');
+async function patch(data){await api('/customers/'+ref,'PATCH',data);await load();notice('Account controls updated.')}
+bind('controls',()=>patch({daily_limit:paise($('cap').value),kyc:$('kyc').value||null}),'submit');
+bind('freeze',()=>patch({frozen:!current.frozen}));
+bind('movement',()=>{
+ if($('channel').value==='upi'){
+  const vpa=$('address').value,account=vpa.split('@')[0].toUpperCase();
+  if(!current.beneficiaries.includes(account))throw Error('Save '+account+' under Beneficiaries first.');
+  const body={vpa,amount_minor:paise($('amount').value)},path='/customers/'+ref+'/upi';
+  if(pending?.path!==path||JSON.stringify(pending.body)!==JSON.stringify(body))pending={body,path,key:crypto.randomUUID()};
+  $('summary').textContent='Simulated UPI · '+money(body.amount_minor)+' to '+vpa+' ('+account+')';
+  $('transferPin').value='';$('review').showModal();return
+ }
+ const body={kind:$('kind').value,amount_minor:paise($('amount').value)};
+ if(body.kind==='transfer'){body.recipient=$('recipient').value;if(body.recipient===ref)throw Error('Choose another account')}
+ const path='/customers/'+ref+'/movements';
+ if(pending?.path!==path||JSON.stringify(pending.body)!==JSON.stringify(body))pending={body,path,key:crypto.randomUUID()};
+ $('summary').textContent=ref+' · '+body.kind+' '+money(body.amount_minor)+(body.recipient?' to '+body.recipient:'');
+ if(role!=='admin'&&!current.beneficiaries.includes(body.recipient))throw Error('Save this beneficiary under Account security first.');
+ $('transferPin').value='';$('review').showModal()
+},'submit');
+bind('cancel',()=>$('review').close());
+bind('confirm',async()=>{
+ $('review').close();const result=await api(pending.path,'POST',pending.body,pending.key,take('transferPin'));
+ pending=null;$('movement').reset();kind();
+ const blocked=result.status==='BLOCKED';
+ const msg=blocked?'Transfer blocked by risk controls. No funds moved.':'Transaction #'+result.transfer_id+' posted.';
+ try{await load();notice(msg,blocked)}catch{notice(msg+' Refresh to see the balance.',true)}
+});
+</script></body></html>

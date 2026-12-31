@@ -50,7 +50,11 @@ def test_analyst_browser():
             request = route.request
             if request.url.endswith("/"):
                 return route.fulfill(body=html, content_type="text/html")
-            if request.headers.get("x-demo-key") != "test":
+            if request.url.endswith("/auth/login"):
+                return route.fulfill(
+                    json={"role": request.post_data_json["username"], "access_token": "test"}
+                )
+            if request.headers.get("authorization") != "Bearer test":
                 return route.fulfill(status=401, json={})
             if "/reviews/" in request.url:
                 item.update(request.post_data_json, resolved_at=item["created_at"])
@@ -76,5 +80,13 @@ def test_analyst_browser():
         page.click("#submit button")
         page.wait_for_selector("#new", state="hidden")
         assert submissions[0]["amount_minor"] == 455
+        for role in ("analyst", "auditor"):
+            page.reload()
+            page.select_option("#user", role)
+            page.fill("#key", "test")
+            page.click("#access button")
+            page.wait_for_selector("#board")
+            assert not page.is_visible("#add")
+            assert page.is_visible("#audit") == (role == "auditor")
         assert not failures
         browser.close()

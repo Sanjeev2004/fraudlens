@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FraudLens | Compliance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f2;color:#163b32;font:15px/1.5 system-ui,sans-serif}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{background:#103a32;padding:20px 5%;color:white}header strong{font-size:20px}a{color:#cef396}
+main{width:min(1140px,92%);margin:30px auto}section,article{background:white;border:1px solid #dae5df;border-radius:18px;padding:22px;margin-bottom:18px;min-width:0}
+h1,h2,p{margin:0 0 12px}h1{letter-spacing:-1px}h2{font-size:19px}p,small{color:#547069}button,select,input,textarea{font:inherit;border:1px solid #cbdad3;padding:10px 14px;border-radius:9px;color:#153e35;background:white;max-width:100%}
+button{cursor:pointer;font-weight:600}button:hover{filter:brightness(.92)}button:disabled{opacity:.5;cursor:wait}
+.primary{background:#125343;color:white}input,textarea,#login select{width:100%;margin:6px 0 16px}textarea{resize:vertical}
+#login{max-width:430px;margin:9vh auto}.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:18px}
+.grid>div{min-width:0}.item{display:block;width:100%;text-align:left;margin-top:10px;overflow-wrap:anywhere}
+.selected{border-color:#23725b;background:#ecf7ed}#stats{background:#123f36;color:white}#stats b{display:block;font-size:28px}
+#profiles .row{padding:10px 0;border-top:1px solid #edf1ee}#msg{color:#9b4225;overflow-wrap:anywhere}
+pre{padding:14px;background:#f4f7f5;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+#detail{overflow-wrap:anywhere}#benchmark{margin:0}#caseTitle{color:#915625}#signout{padding:6px 12px}
+[hidden]{display:none!important}@media(max-width:720px){.grid{grid-template-columns:1fr}article,section{padding:16px}main{margin-top:16px}}
+</style></head>
+<body><header><strong>FraudLens / Compliance</strong><div class="row"><a href="/">Analyst workspace</a><button id="signout" hidden>Sign out</button></div></header>
+<main><p role="status" id="msg"></p>
+<section id="login"><small>STAFF ACCESS</small><h1>Compliance workspace</h1><p>Review synthetic cash and network activity in the payment lab.</p>
+<form id="signin"><label>Role<select id="role"><option>analyst</option><option>admin</option><option>auditor</option></select></label>
+<label>Temporary password<input type="password" required autocomplete="current-password" id="password"></label><button class="primary">Sign in</button></form></section>
+<div id="home" hidden><div class="row"><h1>Case review</h1><button id="refresh">Refresh</button></div>
+<section class="row" id="stats"></section>
+<div class="grid"><div><article><div class="row"><h2>Investigation queue</h2><select id="filter" aria-label="Case status"><option value="">All cases</option><option>OPEN</option><option>ESCALATED</option><option>CLEARED</option></select></div><div id="cases"></div></article>
+<article id="detail" hidden><h2 id="caseTitle"></h2><p id="date"></p><pre id="evidence"></pre>
+<form id="review"><label>Review rationale<textarea required minlength="10" maxlength="1000" id="note" rows="3"></textarea></label>
+<p>Decisions are final. Escalation enables a simulated report. No external filing occurs.</p>
+<div class="row"><button value="CLEARED">Clear case</button><button value="ESCALATED" class="primary">Escalate</button></div></form>
+<p id="resolution"></p><button id="download" hidden>Download simulated STR</button></article></div>
+<div><article><h2>Customer review priority</h2><p>Based on open cases, escalations and account controls.</p><div id="profiles"></div></article>
+<article><small>HISTORICAL TEST SET</small><h2>IBM AML challenger</h2><p id="benchmark"></p><small>These metrics describe the offline model. Wallet alerts use separate simulation rules.</small></article></div></div></div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let token='',role='',data,selected,timer;
+function node(tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;return n}
+function reset(){clearTimeout(timer);token=role='';data=selected=null;$('login').hidden=false;$('home').hidden=$('signout').hidden=true;$('note').value='';$('filter').value='';for(const id of ['cases','profiles','evidence','resolution','caseTitle','date','stats'])$(id).replaceChildren()}
+async function api(path,body){
+ const headers={'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;
+ const res=await fetch(path,{method:body?'POST':'GET',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+ if(res.status===401&&token)reset();
+ const value=res.status===204?{}:await res.json();
+ if(!res.ok)throw Error(typeof value.detail==='string'?value.detail:'Check your input');
+ return value
+}
+function bind(id,fn,type='click'){$(id).addEventListener(type,async e=>{
+ e.preventDefault();$('msg').textContent='';document.querySelectorAll('button,select').forEach(b=>b.disabled=true);
+ try{await fn(e)}catch(err){$('msg').textContent=err.message}
+ finally{document.querySelectorAll('button,select').forEach(b=>b.disabled=false)}
+})}
+function draw(){
+ const list=data.cases.filter(c=>!$('filter').value||$('filter').value===c.status);
+ const active=list.find(c=>c.id===selected)||list[0];selected=active?.id;
+ $('cases').replaceChildren();$('detail').hidden=!active;$('note').value='';
+ if(!active){$('cases').append(node('p','No matching cases. Refresh after new activity.'));return}
+ for(const c of list){
+  const b=node('button','#'+c.id+' / '+c.reference+' / '+c.rule.replaceAll('_',' ')+' / '+c.status,'item'+(c===active?' selected':''));
+  b.onclick=()=>{selected=c.id;draw()};$('cases').append(b)
+ }
+ $('caseTitle').textContent='Case #'+active.id+' / '+active.reference;
+ $('date').textContent=new Date(active.opened_at).toLocaleString()+' / '+active.status;
+ $('evidence').textContent='INR '+(active.evidence.amount_minor/100).toFixed(2)+'\n'+JSON.stringify(active.evidence,null,2);
+ $('review').hidden=role==='auditor'||active.status!=='OPEN';
+ $('resolution').textContent=active.reviewer?active.reviewer+' / '+active.rationale:'';
+ $('download').hidden=active.status!=='ESCALATED'
+}
+async function load(){
+ data=await api('/aml');$('login').hidden=true;$('home').hidden=$('signout').hidden=false;
+ $('stats').replaceChildren();
+ for(const status of ['OPEN','ESCALATED','CLEARED']){
+  const div=node('div',status);div.append(node('b',data.cases.filter(c=>c.status===status).length));$('stats').append(div)
+ }
+ $('profiles').replaceChildren();
+ for(const c of data.customers){
+  const row=node('div','','row');row.append(node('strong',c.reference+' / '+c.priority),node('small',c.kyc+(c.frozen?' / FROZEN':'')+' / '+c.pending+' open / '+c.escalated+' escalated'));$('profiles').append(row)
+ }
+ const m=data.benchmark;
+ $('benchmark').textContent=m.rows.toLocaleString()+' transactions / '+(m.precision*100).toFixed(2)+'% precision / '+(m.recall*100).toFixed(2)+'% recall';
+ draw()
+}
+bind('signin',async()=>{
+ const password=$('password').value;$('password').value='';
+ const auth=await api('/auth/login',{username:$('role').value,password});token=auth.access_token;role=auth.role;
+ timer=setTimeout(reset,auth.expires_in*1000);try{await load()}catch(err){reset();throw err}
+},'submit');
+bind('review',async e=>{
+ if(!e.submitter)return;
+ await api('/aml/'+selected+'/review',{outcome:e.submitter.value,rationale:$('note').value});
+ $('filter').value='';await load()
+},'submit');
+bind('refresh',load);$('filter').onchange=draw;
+bind('signout',async()=>{try{await api('/auth/logout',{})}finally{reset()}});
+bind('download',async()=>{
+ const report=await api('/aml/'+selected+'/report');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+ a.download='simulation-'+selected+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+})
+</script></body></html>

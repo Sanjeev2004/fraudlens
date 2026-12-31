@@ -1,0 +1,91 @@
+name: fraudlens-wallet
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: wallet
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    secrets: [postgres]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "wallet"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: [/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /tmp/wallet-kafka
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+  wallet:
+    image: fraudlens-wallet:lab
+    build:
+      context: .
+      args:
+        INSTALL_TARGET: ".[wallet]"
+    command: ["uvicorn", "fraud_detection.wallet:factory", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    secrets: [postgres, admin, analyst, auditor, C1, C2]
+    volumes:
+      - type: bind
+        source: ./artifacts/banksim_challenger/challenger.joblib
+        target: /models/challenger.joblib
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./artifacts/banksim_challenger/results.json
+        target: /models/results.json
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=7)"]
+      interval: 10s
+      timeout: 8s
+      retries: 12
+  gateway:
+    image: fraudlens-wallet:lab
+    pull_policy: never
+    command: ["uvicorn", "fraud_detection.gateway:create_gateway", "--factory", "--host", "0.0.0.0", "--port", "8000", "--limit-concurrency", "80"]
+    ports: ["127.0.0.1:8010:8000"]
+    depends_on:
+      wallet: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=7)"]
+      interval: 10s
+      timeout: 8s
+      retries: 6
+secrets:
+  C1: {file: ./artifacts/wallet-secrets/C1}
+  C2: {file: ./artifacts/wallet-secrets/C2}
+  postgres: {file: ./artifacts/wallet-secrets/postgres}
+  admin: {file: ./artifacts/wallet-secrets/admin}
+  analyst: {file: ./artifacts/wallet-secrets/analyst}
+  auditor: {file: ./artifacts/wallet-secrets/auditor}

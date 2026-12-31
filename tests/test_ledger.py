@@ -7,6 +7,7 @@ import pytest
 psycopg = pytest.importorskip("psycopg")
 pytest.importorskip("pgserver")
 from fraud_detection.ledger import account, migrate, post, reconcile, reverse
+from fraud_detection.transfer_risk import assess
 from scripts.local_pg import cluster
 
 
@@ -17,7 +18,18 @@ def database():
         migrate(conn)
         assert conn.execute(
             "SELECT version FROM ledger.migrations ORDER BY version"
-        ).fetchall() == [("001_ledger.sql",), ("002_payments.sql",), ("003_reviews.sql",)]
+        ).fetchall() == [
+            ("001_ledger.sql",),
+            ("002_payments.sql",),
+            ("003_reviews.sql",),
+            ("004_banking.sql",),
+            ("005_beneficiaries.sql",),
+            ("006_transfer_risk.sql",),
+            ("007_compliance.sql",),
+            ("008_payment_indexes.sql",),
+            ("009_operations.sql",),
+            ("010_loans.sql",),
+        ]
         yield dsn, conn
 
 
@@ -40,6 +52,34 @@ def balance(conn, key):
     return conn.execute("SELECT balance_minor FROM ledger.accounts WHERE id=%s", (key,)).fetchone()[
         0
     ]
+
+
+def test_network_risk(database):
+    _, db = database
+    with db.transaction(force_rollback=True):
+        clearing = account(db, "seed", kind="clearing")
+        a, b, c, d, e = [account(db, f"C{i}") for i in range(5)]
+        for aid in (a, b, c, d, e):
+            db.execute(
+                "INSERT INTO ledger.customers(account_id,kyc) VALUES (%s,'VERIFIED')", (aid,)
+            )
+            post(db, uuid4(), clearing, aid, 500)
+        assert assess(db, a, b, 100, False, False)["score"] == 0
+        assert assess(db, a, b, 100, True, True)["action"] == "BLOCKED"
+        for aid in (a, b, c):
+            post(db, uuid4(), aid, d, 100)
+        assert "rapid_pass_through" in assess(db, d, e, 240, False, False)["points"]
+        assert "rapid_pass_through" not in assess(db, d, e, 239, False, False)["points"]
+        post(db, uuid4(), d, e, 100)
+        db.execute("INSERT INTO ledger.beneficiaries(owner_id,recipient_id) VALUES (%s,%s)", (e, a))
+        cycle = assess(db, e, a, 10, False, False)
+        assert cycle["score"] == 75 and cycle["action"] == "BLOCKED"
+        db.execute(
+            """INSERT INTO ledger.payment_requests(id,payload,status,decision)
+          VALUES (%s,'{"customer":"C0"}','REVIEW','{"model_alert":true}')""",
+            (uuid4(),),
+        )
+        assert assess(db, a, e, 10, False, False)["points"] == {"recent_merchant_model_alert": 30}
 
 
 def test_retry_and_reversal(database, wallets):

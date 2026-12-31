@@ -1,0 +1,15 @@
+groups:
+  - name: fraudlens
+    rules:
+      - alert: LedgerOutOfBalance
+        expr: fraud_ledger_discrepancies > 0
+      - alert: SettlementBacklog
+        expr: fraud_oldest_pending_seconds > 60
+        for: 30s
+      - alert: WalletUnavailable
+        expr: up{job="wallet"} == 0 or fraud_worker_up == 0
+        for: 30s
+      - alert: HistoricalRecallLow
+        expr: fraud_recall{variant="challenger"} < 0.6
+      - alert: HistoricalOperationShift
+        expr: fraud_operation_tv{variant="challenger"} > 0.1
