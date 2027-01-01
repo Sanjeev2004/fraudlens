@@ -92,9 +92,12 @@ def run_lab(host, client, events):
     bundle = joblib.load(bank.OUT / "challenger.joblib")
     policy = Config.model_validate_json((bank.ROOT / "config/decision_policy.json").read_bytes())
     processed = duplicates = aborts = 0
+    batches = []
     try:
+        started = monotonic()
         while processed < len(messages):
             records = receive(consumer, min(1000, len(messages) - processed))
+            received = monotonic()
             valid, rejected, dupes, pending, step = state.prepare(records)
             for attempt in range(2):
                 outputs = route(valid, history, bundle, policy)
@@ -124,6 +127,8 @@ def run_lab(host, client, events):
             state.step = step
             duplicates += dupes
             processed += len(records)
+            batches.append({"rows": len(records), "commit_ms": (monotonic() - received) * 1000})
+        elapsed = monotonic() - started
         committed = consumer.committed([TopicPartition(INPUT, 0)], timeout=30)[0].offset
         require(committed == len(messages), "Offset mismatch")
     finally:
@@ -149,6 +154,9 @@ def run_lab(host, client, events):
     )
     return {
         "inputs": len(messages),
+        "consume_to_commit_seconds": elapsed,
+        "inputs_per_second": len(messages) / elapsed,
+        "batches": batches,
         "committed_offset": committed,
         "unique_decisions": len(decisions),
         "ignored_duplicates": duplicates,

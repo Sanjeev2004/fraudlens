@@ -1,0 +1,5 @@
+{
+  "low effectiveness": {"prevented_fraction": 0.25, "per_alert": 5, "per_false_alert": 10},
+  "base": {"prevented_fraction": 0.60, "per_alert": 2, "per_false_alert": 5},
+  "high effectiveness": {"prevented_fraction": 0.90, "per_alert": 1, "per_false_alert": 1}
+}
