@@ -1,6 +1,6 @@
-# FraudLens · Credit Card Fraud Detection
+# FraudLens · Fraud Detection, AML and Payment Simulation
 
-**From transaction data to explainable evaluation and interactive fraud scoring.**
+**Measure how payment decisions affect fraud losses, review workload and system performance.**
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
@@ -9,105 +9,85 @@
 [![CI](https://github.com/Sanjeev2004/fraudlens/actions/workflows/ci.yml/badge.svg)](https://github.com/Sanjeev2004/fraudlens/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-FraudLens is an end-to-end machine learning project that trains and compares fraud
-detection models, exports the best validation performer, and serves predictions
-through a **FastAPI backend and an interactive dashboard**. It focuses on the
-metrics that matter for rare fraud: precision, recall, and average precision.
+FraudLens is a local simulator for payment processing, fraud detection and anti-money laundering (AML) investigations. It connects model scores to payment decisions and measures the consequences for customers and reviewers. All payment and loss scenarios are simulated.
 
-[Quick start](#quick-start) · [Interview pitch](#problem-this-project-solves) · [Results](#measured-results) · [Training](#train-your-own-model) · [Colab notebook](#train-in-google-colab) · [API](#api-and-batch-predictions) · [Troubleshooting](#troubleshooting)
-
-## Project strengths
-
-- **Leakage-aware pipeline:** exact-feature deduplication before splitting, early-stopping data held out of validation/test, and model/threshold selection on validation only.
-- **Imbalance-first metrics:** reports average precision, precision, and recall instead of chasing headline accuracy on a ~0.17% fraud rate.
-- **Multi-model, one export:** Logistic Regression, XGBoost, and LightGBM in one run; the validation AP winner is packaged for serving.
-- **Product surface included:** FastAPI health/metrics/predict endpoints plus an interactive FraudLens dashboard—not just a notebook cell.
-- **Reproducible CI:** GitHub Actions runs lint and pytest with fixtures/mocks; no dataset download or GPU required.
+[Quick start](#quick-start) · [Model results](#model-results) · [Policy trade-offs](#policy-trade-offs) · [Engineering benchmarks](#engineering-benchmarks) · [Reproduce Phase 31](#reproduce-phase-31) · [API](#api-and-batch-predictions)
 
 ## Problem this project solves
 
-### Interview pitch
+How much fraud can a payment team catch with a limited review budget? On **89,093 BankSim transactions**, the model flagged **970** and caught **843 of 960 frauds**. Adding business rules caught two more frauds and affected 37 more legitimate transactions. Whether that trade-off pays off depends on how often intervention prevents a loss and how much each alert costs.
 
-**Business problem.** Fraud is rare but costly. Banks and payment teams cannot manually review every transaction, and the cost of a miss (real fraud that slips through) differs from the cost of a false positive (a legitimate payment flagged for review). The goal is not “classify every row perfectly”; it is to **rank and flag** the riskiest transactions so a finite review queue catches more fraud with fewer wasted alerts.
+| Explore | What you can do |
+| --- | --- |
+| [Scoring quick start](#quick-start) | Train the original credit card classifier, inspect predictions in FastAPI and score CSV files. |
+| [Banking simulator](docs/banking.md) | Submit payments, inspect ledger entries and exercise retries and reversals. |
+| [AML network analysis](docs/aml-network.md) | Compare transaction features with account network signals. |
+| [Phase 31 evaluation](docs/phase31.md) | Replay decisions and compare detection, workload, cost and service performance. |
 
-**ML challenge.** With fraud at roughly **0.17%** of transactions, a model that always predicts “legitimate” scores ~**99.83% accuracy** while detecting **zero** fraud. Accuracy is a trap. Useful systems optimize **precision, recall, and average precision (AP)** under a leakage-aware train/validation/test design.
+## Payment flow
 
-**What I built.** FraudLens trains and compares **Logistic Regression, XGBoost, and LightGBM**, selects the winner by **validation AP**, tunes the decision threshold on validation only, evaluates on a held-out test set, and serves scores through a **FastAPI + interactive dashboard** plus a **batch CLI** for large CSVs.
+![BankSim payment flow from FastAPI through PostgreSQL, Kafka, Redis and risk scoring to the settlement decision](docs/payment-flow.svg)
 
-**Honest impact.** On the recorded full-dataset CPU run (Sep 18, 2026), the selected **XGBoost** model reached test **AP ≈ 0.7735**, fraud **precision ≈ 75.34%**, and fraud **recall ≈ 77.46%** (55 of 71 test fraud cases detected, 18 false alerts). That is evidence for **prioritizing review queues**, not a claim of production payment performance or calibrated probabilities.
+[Edit in Excalidraw](docs/payment-flow.excalidraw) · [Payment API and retry behavior](docs/payment-api.md)
 
-### 30–45 second verbal pitch
+## Model results
 
-> I built FraudLens to show end-to-end fraud detection that respects class imbalance. Accuracy looks great if you never catch fraud, so I compare Logistic Regression, XGBoost, and LightGBM, pick the model by validation average precision, and freeze thresholds before touching the test set. Deduplication happens before the split so identical rows cannot leak across folds. The result is a FastAPI service and dashboard for interactive scoring, plus a CLI for batch CSV predictions. On my measured run, XGBoost hit about 0.77 average precision with roughly 75% precision and 77% recall—useful for ranking a review queue, not as a claim that the model is production-ready.
+Phase 31 snapshot generated January 1, 2027. Each row uses a separate held-out time period, model and threshold. Average precision (AP) summarizes ranking across thresholds. The other columns describe the selected operating point.
 
-### Interview talking points
+| Dataset | Test rows | AP | Precision | Recall | F1 | Alert rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| BankSim | 89,093 | 95.190% | 86.907% | 87.812% | 87.358% | 1.089% |
+| IBM AML | 761,639 | 64.376% | 62.853% | 62.652% | 62.753% | 0.204% |
+| IEEE-CIS | 88,581 | 51.286% | 56.565% | 44.437% | 49.773% | 2.734% |
+| PaySim | 918,617 | 99.980% | 100.000% | 99.900% | 99.950% | 0.436% |
 
-1. **Why not accuracy?** Always-legitimate achieves ~99.83% accuracy and finds no fraud; AP / precision / recall match the review-queue objective.
-2. **Validation vs test for selection?** Model and threshold choices use validation only; the test set is a one-shot report so we do not tune on the scorecard.
-3. **Why dedupe before the split?** Exact-feature duplicates that land in both train and test inflate metrics; removing them first keeps evaluation honest.
-4. **Why set the threshold on validation?** The decision boundary is part of model selection; freezing it before test avoids threshold shopping on held-out labels.
-5. **What would you improve next?** Live deploy, SHAP-style explanations for reviewers, and probability calibration for score interpretability.
+**IBM AML** flagged 1,556 transactions, including 978 labeled laundering transactions. It missed 583. In a separate network experiment, adding graph features raised AP from **9.747% to 21.453%** and reduced false alerts from **1,974 to 1,611**. That experiment used a different training setup from the IBM AML model above.
 
-## Comparison
+## Policy trade-offs
 
-| Approach | What you get | Gap |
-| --- | --- | --- |
-| **FraudLens (this repo)** | Dedup → stratified split → 3 models → validation AP selection → held-out test → FastAPI + dashboard + batch CLI | Full path from data hygiene to serving |
-| **Naive accuracy-only baseline** | Always predict legitimate → ~**99.83%** accuracy | **0** fraud detected; useless for review queues |
-| **Single-model notebook** | One booster fit and a PR curve plot | No leakage controls, no model comparison, no API/dashboard, hard to resume or ship |
+The BankSim replay counts every review, verification or decline as an intervention. The base scenario assumes intervention prevents 60% of flagged fraud value. Each intervention costs 2 synthetic units, with another 5 for each false alert.
 
-## Highlights
+| BankSim policy | Interventions | Frauds caught | False alerts | Frauds missed | Estimated net benefit vs. no alerts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Model at saved threshold | 970 | 843 | 127 | 117 | 270,988.41 |
+| Model plus rules | 1,009 | 845 | 164 | 115 | 272,008.94 |
+| Half the saved threshold | 1,133 | 894 | 239 | 66 | 274,293.99 |
+| Higher threshold | 809 | 762 | 47 | 198 | 263,165.09 |
 
-- **Three-model comparison:** Logistic Regression, XGBoost, and LightGBM.
-- **Fast, staged training:** one fit per model, early stopping for boosters, and checkpoints after each completed fit.
-- **Automatic device selection:** use CUDA when available or continue on CPU with `device="auto"`.
-- **Leakage-aware evaluation:** deduplication before splitting, separate early-stopping data, and validation-only model and threshold selection.
-- **Interactive dashboard:** compare models, inspect detected and missed fraud, score transactions, and download results.
-- **Flexible inference:** single or batch API requests, plus chunked CSV scoring for larger datasets.
-- **Reproducible outputs:** dataset fingerprint, dependency versions, metrics, plots, and reload-verified model artifacts.
+Adding rules increased estimated net benefit by **1,020.53 units** in the base scenario. Under the [low-effectiveness assumptions](config/phase31.json), it reduced net benefit by **30.20 units**. These estimates use synthetic transaction amounts. The alternative thresholds are exploratory and leave the saved policy unchanged.
+
+## Engineering benchmarks
+
+| Local workload | Observed result |
+| --- | --- |
+| Wallet with 8 workers, 48 submissions and 24 unique payments | 31.90 attempts/s, 15.87 settlements/s and zero reconciliation errors |
+| Payment submission latency | P50 **220.66 ms**, P95 **556.08 ms**, P99 **584.42 ms** |
+| Payment status lookup | Median latency fell from 13.64 ms cold to 11.78 ms cached |
+| Kafka replay including polling and retry | **1,584 inputs/s** across 12,004 inputs, with 12,000 decisions, one duplicate and three rejected events |
+| Redis-backed online replay | 1.70 ms single-event P95 and 373.8 MiB peak Redis memory |
+| PostgreSQL restore check | 17 tables verified in 12.5 seconds |
+
+Compared with the saved pre-pooling run at the same workload, submission throughput rose **3.52×** and P95 fell **82.26%**. These small, single-run comparisons depend on host load. Maximum concurrency and sustained production capacity remain unmeasured.
+
+## Reproduce Phase 31
+
+With the [local prerequisites and saved artifacts](docs/phase31.md) in place, run the following from the repository root in the project environment.
+
+```bash
+python -m scripts.phase31
+```
+
+This re-scores BankSim, checks its confusion matrix and combines the replay with saved model and service measurements. It writes `artifacts/phase31/report.md` and `artifacts/phase31/report.json` locally. The repository excludes generated reports, trained models and datasets.
+
+To refresh Kafka and wallet measurements first, run `python -m scripts.kafka_lab` and then `python -m scripts.load_wallet` before regenerating the report. The [benchmark guide](docs/phase31.md) explains timing boundaries and scenario settings.
 
 ## How it works
 
-```mermaid
-flowchart TD
-  A[Transaction CSV] --> B[Schema validation]
-  B --> C[Exact-feature deduplication]
-  C --> D[Stratified split 70 / 15 / 15]
-  D --> E[Logistic Regression]
-  D --> F[XGBoost]
-  D --> G[LightGBM]
-  E --> H[Validation AP + threshold selection]
-  F --> H
-  G --> H
-  H --> I[Held-out test evaluation]
-  I --> J[Export model.joblib + report]
-  J --> K[FastAPI + FraudLens dashboard]
-  J --> L[CLI batch predict → predictions/scores.csv]
-```
+The following walkthrough and [original measured results](#measured-results) cover the ULB credit card classifier. Its stratified split and dataset differ from the four chronological evaluations above.
 
-ASCII overview of the same pipeline:
+![ULB classifier training from CSV validation through model selection, evaluation and export to FastAPI and the batch CLI](docs/training-flow.svg)
 
-```text
-Transaction CSV
-      │
-      ▼
-Schema validation → Exact-feature deduplication
-      │
-      ▼
-Stratified split: 70% train / 15% validation / 15% test
-      │
-      ▼
-Logistic Regression · XGBoost · LightGBM
-      │
-      ▼
-Validation-based model selection and decision thresholds
-      │
-      ▼
-Held-out test evaluation → Saved model + reports
-      │
-      ▼
-FastAPI → FraudLens dashboard / Batch CSV predictions
-```
+[Edit in Excalidraw](docs/training-flow.excalidraw) · [Training commands](#train-your-own-model)
 
 ## Quick start
 
